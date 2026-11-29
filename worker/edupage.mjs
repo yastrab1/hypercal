@@ -173,12 +173,51 @@ export function lessonPlan(response, userId) {
   );
 }
 
+function dayPlan(day) {
+  const plan = day?.plan;
+  if (!plan || typeof plan !== "object") return null;
+  const rows = Object.values(plan);
+  return rows.every((row) => row && typeof row === "object" && !Array.isArray(row))
+    ? rows
+    : null;
+}
+
+export async function collectTimetable(firstDate, loadDay, dbi, origin) {
+  const first = Date.parse(firstDate + "T00:00:00Z");
+  const dates = Array.from({ length: 14 }, (_, offset) =>
+    new Date(first + offset * 86400000).toISOString().slice(0, 10),
+  );
+  const window = new Set(dates);
+  const days = Object.create(null);
+  for (const date of dates) {
+    if (days[date]) continue;
+    const result = await loadDay(date);
+    for (const [returnedDate, day] of Object.entries(result)) {
+      if (window.has(returnedDate) && dayPlan(day)) days[returnedDate] = day;
+    }
+  }
+  return {
+    lessons: lessonsFrom(days, dbi, origin),
+    lessonDates: dates.filter((date) => days[date]),
+  };
+}
+
 export function lessonsFrom(dates, dbi, origin) {
   const events = new Map();
+  const tables = Object.fromEntries(
+    ["subjects", "teachers", "classrooms"].map((table) => [
+      table,
+      new Map(
+        Object.entries(dbi?.[table] || {}).flatMap(([key, row]) =>
+          row ? [[String(row.id ?? key), row]] : [],
+        ),
+      ),
+    ]),
+  );
   const names = (table, ids) =>
     (ids || [])
       .map((id) => {
-        const row = dbi?.[table]?.[id];
+        const row = tables[table].get(String(id));
         return (
           row &&
           clean(
@@ -191,13 +230,13 @@ export function lessonsFrom(dates, dbi, origin) {
       .filter(Boolean)
       .join(", ");
   for (const [date, day] of Object.entries(dates)) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !day?.plan) continue;
-    for (const lesson of Object.values(day.plan)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    for (const lesson of dayPlan(day) || []) {
       const subject =
         names("subjects", [lesson.subjectid]) || clean(lesson.subject);
       if (!subject || lesson.header?.[0]?.cmd === "addlesson_t") continue;
       const time = (value) =>
-        /^\d{1,2}:\d{2}$/.test(value) ? value.padStart(5, "0") : null;
+        /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(value) ? value.padStart(5, "0") : null;
       const start = time(lesson.starttime),
         end = time(lesson.endtime);
       if (!start || !end || end <= start) continue;

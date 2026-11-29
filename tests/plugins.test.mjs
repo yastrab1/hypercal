@@ -303,12 +303,51 @@ test("retry after an interrupted insert recovers through provider IDs without du
   assert.equal(patched, true);
 });
 
+test("timetable collection requests uncovered dates and retains only usable plans in the 14-day window", async () => {
+  const { collectTimetable } = await import("../worker/edupage.mjs");
+  const requested = [];
+  const result = await collectTimetable(
+    "2026-11-26",
+    async (date) => {
+      requested.push(date);
+      if (date === "2026-11-26")
+        return {
+          [date]: { plan: [] },
+          "2026-11-27": { note: "partial day" },
+          "2026-11-28": { plan: {} },
+        };
+      if (date === "2026-11-27")
+        return {
+          [date]: { plan: [] },
+          "2026-11-26": { note: "partial day" },
+          "2026-11-29": { plan: [null] },
+          "2026-12-10": { plan: [] },
+        };
+      return {};
+    },
+    {},
+    "https://school.edupage.org",
+  );
+  assert.equal(requested.length, 13);
+  assert.deepEqual(requested.slice(0, 3), [
+    "2026-11-26", "2026-11-27", "2026-11-29",
+  ]);
+  assert.equal(requested.at(-1), "2026-12-09");
+  assert.deepEqual(result.lessonDates, [
+    "2026-11-26", "2026-11-27", "2026-11-28",
+  ]);
+  assert.deepEqual(result.lessons, []);
+});
+
 test("lesson substitutions and cancellations update a timed event in the selected lessons calendar", async () => {
   const { lessonsFrom } = await import("../worker/edupage.mjs");
   const dbi = {
     subjects: { 1: { name: "Physics" } },
-    teachers: { 2: { firstname: "Ada", lastname: "Novak" } },
-    classrooms: { 3: { name: "B204" } },
+    teachers: [
+      { id: 2, firstname: "Ada", lastname: "Novak" },
+      { id: 4, name: "Dana Kováčová" },
+    ],
+    classrooms: { 3: { name: "B204" }, 5: { short: "A101" } },
   };
   const period = {
     subjectid: 1,
@@ -318,9 +357,9 @@ test("lesson substitutions and cancellations update a timed event in the selecte
     teacherids: [2],
     classroomids: [3],
   };
-  const items = (row) =>
+  const items = (...rows) =>
     lessonsFrom(
-      { "2026-11-26": { plan: [row] } },
+      { "2026-11-26": { plan: rows } },
       dbi,
       "https://school.edupage.org",
     );
@@ -329,6 +368,7 @@ test("lesson substitutions and cancellations update a timed event in the selecte
     owner: "user",
     sources: {},
     calendarId: "homework",
+    schoolUrl: "https://school.edupage.org",
     lessonCalendarId: "lessons",
     excludeSubjects: [],
   };
@@ -338,24 +378,42 @@ test("lesson substitutions and cancellations update a timed event in the selecte
     request: async (_, path, opts) => {
       assert.match(path, /^calendars\/lessons\/events/);
       if (!opts) return remote;
-      remote = { ...opts.body, etag: "v1" };
+      if (opts.method === "PATCH") assert.equal(path.split("/").at(-1), remote.id);
+      remote = { ...remote, ...opts.body, etag: "v1" };
     },
   };
   assert.equal((await syncAssignments(conf, items(period), io)).created, 1);
   assert.equal(remote.location, "B204");
   assert.match(remote.description, /Ada Novak/);
   assert.equal(remote.start.dateTime, "2026-11-26T09:00:00");
+  const removed = { ...period, removed: true };
+  const replacement = { ...period, teacherids: [4], classroomids: [5] };
+  assert.deepEqual(items(removed, replacement), items(replacement, removed));
+  const originalId = remote.id;
   assert.equal(
-    (await syncAssignments(conf, items({ ...period, type: "subst" }), io))
-      .updated,
+    (await syncAssignments(conf, items(removed, replacement), io)).updated,
     1,
   );
   assert.match(remote.summary, /Substitution/);
+  assert.match(remote.description, /Teacher: Dana Kováčová/);
+  assert.match(remote.description, /Učebňa: A101/);
+  assert.equal(remote.location, "A101");
+  assert.equal(remote.id, originalId);
   assert.equal(
-    (await syncAssignments(conf, items({ ...period, removed: true }), io))
+    (await syncAssignments(conf, items(replacement, removed), io)).unchanged,
+    1,
+  );
+  assert.equal((await syncAssignments(conf, [], io)).updated, 0);
+  assert.equal(
+    (await syncAssignments(conf, [], { ...io, lessonDates: ["2026-11-26"] }))
       .updated,
     1,
   );
+  assert.match(remote.summary, /^Canceled/);
   assert.equal(remote.transparency, "transparent");
+  assert.equal((await syncAssignments(conf, items(removed), io)).updated, 1);
+  assert.equal(remote.transparency, "transparent");
+  assert.equal(remote.location, "B204");
+  assert.equal(remote.id, originalId);
   assert.equal(Object.keys(conf.sources).length, 1);
 });

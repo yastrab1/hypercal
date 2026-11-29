@@ -8,7 +8,7 @@ import {
   dashboardData,
   assignmentsFrom,
   lessonPlan,
-  lessonsFrom,
+  collectTimetable,
 } from "./edupage.mjs";
 
 const root = process.env.PROFILE_DIR || "/profiles";
@@ -192,50 +192,39 @@ async function collectLessons(session, data) {
   const date = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Bratislava",
   }).format(new Date());
-  const first = new Date(date + "T12:00:00Z");
-  const dateAt = (offset) =>
-    new Date(+first + offset * 86400000).toISOString().slice(0, 10);
-  const days = {};
-  // The day dashboard may answer a range request with only the selected day
-  // and its neighbours. Request uncovered dates instead of assuming coverage.
-  for (let offset = 0; offset < 14; offset++) {
-    const day = dateAt(offset);
-    if (days[day]) continue;
-    const page = await request.get(
-      session.origin + "/dashboard/eb.php?mode=ttday",
-    );
-    const html = await page.text();
-    const gpid = html.match(/gpid=(\d+)/)?.[1];
-    const gsh = html.match(/gsh=([^"&<>\s]+)/)?.[1];
-    if (!data.userid || !gpid || !gsh)
-      throw new Error("EduPage did not provide a signed timetable session.");
-    const response = await request.post(session.origin + "/gcall", {
-      form: {
-        gpid: String(Number(gpid) + 1),
-        gsh,
-        action: "loadData",
-        user: String(data.userid),
-        changes: "{}",
-        date: day,
-        dateto: day,
-        _LJSL: "4096",
-      },
-      timeout: 12000,
-    });
-    if (!response.ok())
-      throw new Error("EduPage could not load the lesson timetable.");
-    const result = lessonPlan(await response.text(), data.userid);
-    Object.assign(
-      days,
-      Object.fromEntries(
-        Object.entries(result).filter(([d]) => d >= date && d <= dateAt(13)),
-      ),
-    );
-  }
-  return {
-    lessons: lessonsFrom(days, data.dbi, session.origin),
-    lessonDates: Object.keys(days).filter((d) => Array.isArray(days[d]?.plan)),
-  };
+  // The dashboard may return neighbouring dates. Request each date still
+  // missing its plan and retain coverage only for dates with a plan.
+  return collectTimetable(
+    date,
+    async (day) => {
+      const page = await request.get(
+        session.origin + "/dashboard/eb.php?mode=ttday",
+      );
+      const html = await page.text();
+      const gpid = html.match(/gpid=(\d+)/)?.[1];
+      const gsh = html.match(/gsh=([^"&<>\s]+)/)?.[1];
+      if (!data.userid || !gpid || !gsh)
+        throw new Error("EduPage did not provide a signed timetable session.");
+      const response = await request.post(session.origin + "/gcall", {
+        form: {
+          gpid: String(Number(gpid) + 1),
+          gsh,
+          action: "loadData",
+          user: String(data.userid),
+          changes: "{}",
+          date: day,
+          dateto: day,
+          _LJSL: "4096",
+        },
+        timeout: 12000,
+      });
+      if (!response.ok())
+        throw new Error("EduPage could not load the lesson timetable.");
+      return lessonPlan(await response.text(), data.userid);
+    },
+    data.dbi,
+    session.origin,
+  );
 }
 async function collect(key, session, includeLessons = false) {
   await session.page.goto(session.origin + "/user/", {
