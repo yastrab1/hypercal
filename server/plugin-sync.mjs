@@ -122,7 +122,9 @@ export async function syncAssignments(
   items,
   { request, save, check = () => {}, lessonDates = [] },
 ) {
-  const selected = filteredAssignments(items, instance);
+  const cancellations = items.filter(item => item.kind === "lesson" && item.cancelled);
+  const selected = filteredAssignments(items.filter(item => !(item.kind === "lesson" && item.cancelled)), instance);
+  if (instance.lessonCalendarId) selected.push(...cancellations);
   const excluded = items.length - selected.length;
   const seen = new Set(
     items.filter((i) => i.kind === "lesson").map((i) => i.id),
@@ -135,8 +137,7 @@ export async function syncAssignments(
       entry.calendarId === instance.lessonCalendarId &&
       lesson.url === instance.schoolUrl + "/dashboard/eb.php?mode=ttday" &&
       covered.has(lesson.date) &&
-      !seen.has(lesson.id) &&
-      !lesson.cancelled
+      !seen.has(lesson.id)
     )
       selected.push({
         ...lesson,
@@ -146,6 +147,7 @@ export async function syncAssignments(
   }
 
   let created = 0,
+    deleted = 0,
     updated = 0,
     unchanged = 0;
   for (const item of selected) {
@@ -155,16 +157,38 @@ export async function syncAssignments(
     check();
     const key = `${destination}:${item.id}`;
     const existing = instance.sources[key];
+    if (item.kind === "lesson" && item.cancelled) {
+      if (!existing?.eventId) continue;
+      const path = calendar + "/" + encodeURIComponent(existing.eventId);
+      try {
+        const remote = await request(instance.owner, path);
+        if (remote.status !== "cancelled") {
+          const owner = remote.extendedProperties?.private;
+          if (owner?.hypercalPlugin !== instance.id || owner.hypercalSourceId !== item.id)
+            throw new Error("Cannot remove a lesson that no longer belongs to this import.");
+          check();
+          await request(instance.owner, path, { method: "DELETE", etag: remote.etag });
+          deleted++;
+        }
+      } catch (error) {
+        if (![404, 410].includes(error.response?.status || error.status || error.code)) throw error;
+      }
+      // Google can retain deleted IDs. Reserve a repeatable ID for reinstatement.
+      instance.sources[key] = {nextEventId: "hc" + digest(existing.eventId + ":restored").slice(0, 48)};
+      save();
+      continue;
+    }
     const prior = existing?.lesson;
     const original = item.original || (item.substitute && (prior?.original ||
       (prior && !prior.cancelled && !prior.substitute && !prior.title.startsWith("Substitution · ") ? prior : undefined)));
     const body = assignmentEvent(instance, item, original);
+    body.id = existing?.eventId || existing?.nextEventId || body.id;
     const fingerprint = digest(JSON.stringify(body));
     if (existing?.fingerprint === fingerprint) {
       unchanged++;
       continue;
     }
-    if (!existing) {
+    if (!existing?.eventId) {
       try {
         await request(instance.owner, calendar, { method: "POST", body });
         created++;
@@ -213,7 +237,8 @@ export async function syncAssignments(
     updated,
     unchanged,
     excluded,
-    message: `${created} added, ${updated} updated, ${unchanged} unchanged.`,
-    changed: created + updated > 0,
+    message: `${created} added, ${updated} updated, ${deleted} removed, ${unchanged} unchanged.`,
+    deleted,
+    changed: created + updated + deleted > 0,
   };
 }

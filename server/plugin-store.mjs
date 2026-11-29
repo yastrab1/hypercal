@@ -72,7 +72,7 @@ export class PluginStore {
     const { owner, sources, webhookHash, ...safe } = instance;
     return {
       ...safe,
-      importedCount: Object.keys(sources).length,
+      importedCount: Object.values(sources).filter(entry => !entry.nextEventId).length,
       webhookConfigured: !!webhookHash,
     };
   }

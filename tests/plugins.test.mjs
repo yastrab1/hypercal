@@ -378,6 +378,7 @@ test("lesson substitutions and cancellations update a timed event in the selecte
     request: async (_, path, opts) => {
       assert.match(path, /^calendars\/lessons\/events/);
       if (!opts) return remote;
+      if (opts.method === "DELETE") {assert.equal(opts.etag,remote.etag);remote=null;return;}
       if (opts.method === "PATCH") assert.equal(path.split("/").at(-1), remote.id);
       remote = { ...remote, ...opts.body, etag: "v1" };
     },
@@ -416,16 +417,12 @@ test("lesson substitutions and cancellations update a timed event in the selecte
   assert.equal(assignmentEvent(conf,changedSubject,items(period)[0]).summary,
     "PHY → MAT · Teacher: Ada Novak → Dana Kováčová · Učebňa: B204 → A101");
   assert.equal((await syncAssignments(conf, [], io)).updated, 0);
-  assert.equal(
-    (await syncAssignments(conf, [], { ...io, lessonDates: ["2026-11-26"] }))
-      .updated,
-    1,
-  );
-  assert.equal(remote.summary, "Canceled · PHY");
-  assert.equal(remote.transparency, "transparent");
-  assert.equal((await syncAssignments(conf, items(removed), io)).updated, 1);
-  assert.equal(remote.transparency, "transparent");
-  assert.equal(remote.location, "B204");
-  assert.equal(remote.id, originalId);
-  assert.equal(Object.keys(conf.sources).length, 1);
+  assert.equal((await syncAssignments(conf, [], { ...io, lessonDates: ["2026-11-26"] })).deleted, 1);
+  assert.equal(remote, null);
+  assert.equal((await syncAssignments(conf, items(removed), io)).changed, false);
+  assert.equal((await syncAssignments(conf, items(period), io)).created, 1);
+  assert.notEqual(remote.id, originalId);
+  assert.equal((await syncAssignments(conf, items(period), io)).unchanged, 1);
+  assert.equal((await syncAssignments(conf, items(removed), io)).deleted, 1);
+  assert.equal(remote, null);
 });
