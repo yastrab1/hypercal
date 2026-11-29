@@ -268,12 +268,16 @@ export function lessonsFrom(dates, dbi, origin) {
         teacher,
         room,
         cancelled,
+        substitute,
         url: origin + "/dashboard/eb.php?mode=ttday",
       };
       // A replacement and the removed original can both be present for one period.
       const prior = events.get(id);
       if (prior && prior.cancelled !== cancelled) {
         const replacement = cancelled ? prior : item;
+        const original = cancelled ? item : prior;
+        replacement.original = { subject:original.subject, shortSubject:original.shortSubject, teacher:original.teacher, room:original.room, start:original.start, end:original.end };
+        replacement.substitute = true;
         replacement.title = "Substitution · " + replacement.subject;
         events.set(id, replacement);
       } else events.set(id, item);

@@ -33,16 +33,36 @@ export function filteredAssignments(items, config) {
   );
 }
 const digest = (value) => createHash("sha256").update(value).digest("hex");
-export function assignmentEvent(instance, item) {
+function lessonSummary(item, shortNames, original) {
+  const name = lesson => (shortNames && lesson.shortSubject) || lesson.subject;
+  const subject = name(item);
+  if (item.cancelled) return "Canceled · " + subject;
+  if (!item.substitute) return subject;
+  const parts = [subject];
+  if (!original) {
+    if (item.teacher) parts.push("Teacher: " + item.teacher);
+    if (item.room) parts.push("Učebňa: " + item.room);
+    return ["Substitution", ...parts].join(" · ");
+  }
+  if (original.subject !== item.subject) parts[0] = name(original) + " → " + subject;
+  for (const [key, label] of [["teacher","Teacher"], ["room","Učebňa"]]) {
+    if ((original[key] || "") !== (item[key] || ""))
+      parts.push(label + ": " + [original[key],item[key] || "Unassigned"].filter(Boolean).join(" → "));
+  }
+  const hours = lesson => lesson.start.slice(11,16) + "–" + lesson.end.slice(11,16);
+  if (original.start !== item.start || original.end !== item.end)
+    parts.push(hours(original) + " → " + hours(item));
+  return (parts.length === 1 && original.subject === item.subject ? ["Substitution", ...parts] : parts).join(" · ");
+}
+
+export function assignmentEvent(instance, item, original = item.original) {
   if (item.kind === "lesson") {
     const zone = "Europe/Bratislava";
     return {
       id:
         "hc" +
         digest(`${instance.owner}:${instance.id}:${item.id}`).slice(0, 48),
-      summary: instance.shortLessonNames && item.shortSubject && item.title.endsWith(item.subject)
-        ? item.title.slice(0, -item.subject.length) + item.shortSubject
-        : item.title,
+      summary: lessonSummary(item, instance.shortLessonNames, original),
       location: item.room,
       description: [
         item.teacher && "Teacher: " + item.teacher,
@@ -133,10 +153,13 @@ export async function syncAssignments(
       item.kind === "lesson" ? instance.lessonCalendarId : instance.calendarId;
     const calendar = `calendars/${encodeURIComponent(destination)}/events`;
     check();
-    const body = assignmentEvent(instance, item);
-    const fingerprint = digest(JSON.stringify(body));
     const key = `${destination}:${item.id}`;
     const existing = instance.sources[key];
+    const prior = existing?.lesson;
+    const original = item.original || (item.substitute && (prior?.original ||
+      (prior && !prior.cancelled && !prior.substitute && !prior.title.startsWith("Substitution · ") ? prior : undefined)));
+    const body = assignmentEvent(instance, item, original);
+    const fingerprint = digest(JSON.stringify(body));
     if (existing?.fingerprint === fingerprint) {
       unchanged++;
       continue;
@@ -180,7 +203,7 @@ export async function syncAssignments(
       eventId: body.id,
       fingerprint,
       ...(item.kind === "lesson"
-        ? { calendarId: destination, lesson: item }
+        ? { calendarId: destination, lesson: original ? {...item, original} : item }
         : {}),
     };
     save();

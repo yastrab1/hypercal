@@ -402,7 +402,7 @@ test("lesson substitutions and cancellations update a timed event in the selecte
     (await syncAssignments(conf, items(removed, replacement), io)).updated,
     1,
   );
-  assert.equal(remote.summary, "Substitution · PHY");
+  assert.equal(remote.summary, "PHY · Teacher: Ada Novak → Dana Kováčová · Učebňa: B204 → A101");
   assert.match(remote.description, /Teacher: Dana Kováčová/);
   assert.match(remote.description, /Učebňa: A101/);
   assert.equal(remote.location, "A101");
@@ -411,6 +411,10 @@ test("lesson substitutions and cancellations update a timed event in the selecte
     (await syncAssignments(conf, items(replacement, removed), io)).unchanged,
     1,
   );
+  assert.equal((await syncAssignments(conf,items({...replacement,type:"subst"}),io)).unchanged,1);
+  const changedSubject = {...items(replacement)[0],substitute:true,subject:"Matematika",shortSubject:"MAT"};
+  assert.equal(assignmentEvent(conf,changedSubject,items(period)[0]).summary,
+    "PHY → MAT · Teacher: Ada Novak → Dana Kováčová · Učebňa: B204 → A101");
   assert.equal((await syncAssignments(conf, [], io)).updated, 0);
   assert.equal(
     (await syncAssignments(conf, [], { ...io, lessonDates: ["2026-11-26"] }))
