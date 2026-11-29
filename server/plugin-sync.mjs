@@ -40,7 +40,9 @@ export function assignmentEvent(instance, item) {
       id:
         "hc" +
         digest(`${instance.owner}:${instance.id}:${item.id}`).slice(0, 48),
-      summary: item.title,
+      summary: instance.shortLessonNames && item.shortSubject && item.title.endsWith(item.subject)
+        ? item.title.slice(0, -item.subject.length) + item.shortSubject
+        : item.title,
       location: item.room,
       description: [
         item.teacher && "Teacher: " + item.teacher,

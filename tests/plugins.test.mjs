@@ -342,7 +342,7 @@ test("timetable collection requests uncovered dates and retains only usable plan
 test("lesson substitutions and cancellations update a timed event in the selected lessons calendar", async () => {
   const { lessonsFrom } = await import("../worker/edupage.mjs");
   const dbi = {
-    subjects: { 1: { name: "Physics" } },
+    subjects: { 1: { name: "Physics", short: "PHY" } },
     teachers: [
       { id: 2, firstname: "Ada", lastname: "Novak" },
       { id: 4, name: "Dana Kováčová" },
@@ -383,6 +383,14 @@ test("lesson substitutions and cancellations update a timed event in the selecte
     },
   };
   assert.equal((await syncAssignments(conf, items(period), io)).created, 1);
+  assert.equal(remote.summary, "Physics");
+  conf.shortLessonNames = true;
+  assert.equal((await syncAssignments(conf, items(period), io)).updated, 1);
+  assert.equal(remote.summary, "PHY");
+  conf.shortLessonNames = false;
+  assert.equal((await syncAssignments(conf, items(period), io)).updated, 1);
+  assert.equal(remote.summary, "Physics");
+  conf.shortLessonNames = true;
   assert.equal(remote.location, "B204");
   assert.match(remote.description, /Ada Novak/);
   assert.equal(remote.start.dateTime, "2026-11-26T09:00:00");
@@ -394,7 +402,7 @@ test("lesson substitutions and cancellations update a timed event in the selecte
     (await syncAssignments(conf, items(removed, replacement), io)).updated,
     1,
   );
-  assert.match(remote.summary, /Substitution/);
+  assert.equal(remote.summary, "Substitution · PHY");
   assert.match(remote.description, /Teacher: Dana Kováčová/);
   assert.match(remote.description, /Učebňa: A101/);
   assert.equal(remote.location, "A101");
@@ -409,7 +417,7 @@ test("lesson substitutions and cancellations update a timed event in the selecte
       .updated,
     1,
   );
-  assert.match(remote.summary, /^Canceled/);
+  assert.equal(remote.summary, "Canceled · PHY");
   assert.equal(remote.transparency, "transparent");
   assert.equal((await syncAssignments(conf, items(removed), io)).updated, 1);
   assert.equal(remote.transparency, "transparent");

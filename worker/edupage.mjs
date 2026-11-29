@@ -259,6 +259,7 @@ export function lessonsFrom(dates, dbi, origin) {
         id,
         date,
         subject,
+        shortSubject: clean(tables.subjects.get(String(lesson.subjectid))?.short),
         title:
           (cancelled ? "Canceled · " : substitute ? "Substitution · " : "") +
           subject,

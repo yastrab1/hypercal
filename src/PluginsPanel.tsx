@@ -10,6 +10,7 @@ type Instance = {
   schoolUrl: string;
   calendarId: string;
   lessonCalendarId?: string;
+  shortLessonNames?: boolean;
   enabled: boolean;
   trigger: "open" | "interval";
   intervalMinutes: number;
@@ -406,6 +407,7 @@ export function PluginsPanel({
                       name: String(form.get("name")),
                       schoolUrl: String(form.get("schoolUrl")),
                       calendarId: String(form.get("calendarId")),
+                      shortLessonNames: form.has("shortLessonNames"),
                       lessonCalendarId: String(
                         form.get("lessonCalendarId") || "",
                       ),
@@ -506,6 +508,10 @@ export function PluginsPanel({
                       Sync the next 14 days, including substitutions, canceled
                       lessons, teachers and classrooms.
                     </small>
+                  </label>
+                  <label className="checkbox-field">
+                    <input type="checkbox" name="shortLessonNames" defaultChecked={active?.shortLessonNames ?? false} />
+                    Use subject abbreviations for lessons (Matematika → MAT)
                   </label>
                   <label className="checkbox-field">
                     <input

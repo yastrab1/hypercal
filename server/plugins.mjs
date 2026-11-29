@@ -30,6 +30,7 @@ const configSchema = z.object({
   name: z.string().trim().min(1).max(80).default("EduPage"),
   schoolUrl: z.string().max(200).transform(schoolOrigin),
   calendarId: z.string().min(1).max(1024),
+  shortLessonNames: z.boolean().default(false),
   lessonCalendarId: z.string().max(1024).default(""),
   enabled: z.boolean().default(false),
   trigger: z.enum(["open", "interval"]).default("open"),
