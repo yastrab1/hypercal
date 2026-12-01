@@ -19,12 +19,21 @@ The former `systemctl --user hypercal` service is disabled after the container b
 
 The host's existing Tailscale daemon manages Funnel:
 
+Live mapping on port 10000 since December 2026 (HyperCal runs with `BASE_PATH=/hypercal`; Slide owns the root):
+
 ```sh
-tailscale funnel --bg --https=10000 http://127.0.0.1:3791
+tailscale funnel --bg --https=10000 --set-path=/hypercal  http://127.0.0.1:3791/hypercal
+# un-prefixed paths kept for installed APKs, the retired root service worker and plugin webhooks
+tailscale funnel --bg --https=10000 --set-path=/sw.js     http://127.0.0.1:3791/sw.js
+tailscale funnel --bg --https=10000 --set-path=/download  http://127.0.0.1:3791/download
+tailscale funnel --bg --https=10000 --set-path=/downloads http://127.0.0.1:3791/downloads
+tailscale funnel --bg --https=10000 --set-path=/hooks     http://127.0.0.1:3791/hooks
+# root belongs to the Slide presentation gateway
+tailscale funnel --bg --https=10000 --set-path=/          http://127.0.0.1:17867/slide-example
 tailscale funnel status
 ```
 
-The public URL is `https://r2d2.tail6caf54.ts.net:10000`. Ports 443 and 8443 already serve other private services, so they are unchanged. Funnel permission is scoped to R2D2's Tailscale IP rather than all tailnet members. Host Tailscale configuration persists separately from the application container; rebuilding the container does not reset the tailnet's Serve/Funnel configuration.
+The public URL is `https://r2d2.tail6caf54.ts.net:10000/hypercal`. Ports 443 and 8443 already serve other private services, so they are unchanged. Funnel permission is scoped to R2D2's Tailscale IP rather than all tailnet members. Host Tailscale configuration persists separately from the application container; rebuilding the container does not reset the tailnet's Serve/Funnel configuration.
 
 The private application `.env` uses that public URL as `APP_URL`, with `TRUST_PROXY=1` and `COOKIE_SECURE=true`. `ALLOWED_ORIGINS` retains the earlier private origin during the Android endpoint migration; it permits that exact origin without bypassing session authentication or CSRF tokens. Google OAuth also retains the older registered callbacks, adding the public URL followed by `/auth/google/callback` (including `BASE_PATH` when one is set).
 
