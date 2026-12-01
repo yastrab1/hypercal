@@ -148,7 +148,25 @@ SESSION_SECRET=your-long-random-secret
 DATA_DIR=.data
 ```
 
-Register `https://calendar.example.com/auth/google/callback` with your OAuth client. Tailscale Serve is also suitable for a private installation. A systemd user service template is in [deploy/hypercal.service](deploy/hypercal.service); adjust the installation path as needed.
+Register `https://calendar.example.com/auth/google/callback` with your OAuth client.
+
+### Serving under a path prefix
+
+Set `BASE_PATH` (for example `/hypercal`) when a reverse proxy serves HyperCal below a path and forwards requests **with** the prefix. It is read at runtime; the same build works at the root and under any prefix. Leave it unset or empty to serve at `/` exactly as before.
+
+```dotenv
+BASE_PATH=/hypercal
+APP_URL=https://calendar.example.com/hypercal
+```
+
+With a prefix:
+
+- Every route (pages, static assets, `/api/*`, `/auth/*`, `/download`, `/downloads/*`, health at `${BASE_PATH}/api/health`) is served under it. The server writes `<base href="${BASE_PATH}/">` into `index.html`, so assets, API calls, the service worker and its scope follow it.
+- Un-prefixed `GET`/`HEAD` requests redirect (302) to the prefixed path, keeping the query string, so an origin that still forwards `/` lands in the app. Other un-prefixed methods get 404. The bare prefix (`/hypercal`, no trailing slash) serves the app directly.
+- `/download`, `/downloads/android-update.json`, `/downloads/hypercal-debug.apk` and plugin webhooks (`/hooks/plugins/:id`) also keep answering un-prefixed without a redirect, for installed Android updaters and previously issued webhook URLs. An un-prefixed `/sw.js` returns a worker that retires any service worker registered by an earlier root deployment.
+- `APP_URL` may include the prefix or not; the server appends it when missing. The Google OAuth redirect becomes `${APP_URL}/auth/google/callback` with the prefix, for example `https://calendar.example.com/hypercal/auth/google/callback`. **Add that URI to the Google Cloud OAuth client before switching.**
+- The `hypercal.sid` session cookie is scoped to `Path=${BASE_PATH}`. Existing root-path session cookies remain valid; logout clears both.
+- Point Android builds at the prefixed URL (`HYPERCAL_ANDROID_URL=https://calendar.example.com/hypercal`). Under a prefix the web app unregisters a service worker left at `/sw.js` by an earlier root deployment. Tailscale Serve is also suitable for a private installation. A systemd user service template is in [deploy/hypercal.service](deploy/hypercal.service); adjust the installation path as needed.
 
 The current file store supports one Node process. Use a database before deploying multiple instances or shared views. Google changes are read on refresh rather than pushed; iCal URL feeds refresh on a five-minute cache. Feed URLs must be public HTTP(S) endpoints; arbitrary private-network fetches and custom authentication headers are not supported.
 

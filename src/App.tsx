@@ -109,6 +109,7 @@ import {
 } from "./domain.mjs";
 import { CalendarCanvas, eventDate } from "./Calendar";
 import { Panel } from "./Panel";
+import { appOrigin, appPath } from "./base";
 import { EventEditor } from "./EventEditor";
 type Theme = "light" | "dark" | "system";
 const layouts: Layout[] = ["day", "week", "month", "year"];
@@ -210,7 +211,7 @@ export default function App() {
           configured: true,
           user: cachedStart.user,
           csrf: "",
-          appUrl: location.origin,
+          appUrl: appOrigin,
         }
       : null,
   );
@@ -678,7 +679,7 @@ export default function App() {
   );
   async function connectGoogle() {
     if (!Capacitor.isNativePlatform()) {
-      location.assign("/auth/google");
+      location.assign(appPath("auth/google"));
       return;
     }
     try {
@@ -1557,7 +1558,7 @@ export default function App() {
         className={`sidebar ${sidebar ? "open" : ""} ${drawer.dragging ? "dragging" : ""}`}
         inert={desktop ? desktopCollapsed : !sidebar}
       >
-        <a className="brand" href="/" aria-label="HyperCal home">
+        <a className="brand" href={appPath("")} aria-label="HyperCal home">
           <span className="brand-symbol">H</span>
           <span>
             HyperCal<span className="brand-period">.</span>
@@ -2371,7 +2372,7 @@ export default function App() {
                     </p>
                     <label>Authorized redirect URI</label>
                     <code>
-                      {session?.appUrl || location.origin}/auth/google/callback
+                      {session?.appUrl || appOrigin}/auth/google/callback
                     </code>
                     <small>
                       Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in R2D2’s

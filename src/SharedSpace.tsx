@@ -377,7 +377,12 @@ export function SharedSpace({
     setView(v);
     setLayout(v.layout);
     setError("");
-    history.replaceState(null, "", `#shared=${v.id}`);
+    // Explicit path: a bare "#..." would resolve against <base href>.
+    history.replaceState(
+      null,
+      "",
+      `${location.pathname}${location.search}#shared=${v.id}`,
+    );
   };
   return (
     <main className="shared-space">
