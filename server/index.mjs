@@ -13,6 +13,13 @@ import { TagCache } from "./tag-cache.mjs";
 import { tagKey, readEventTags } from "./tags.mjs";
 import { registerSharedViews } from "./shared-views.mjs";
 import { validNotification } from "../src/notifications.mjs";
+import {
+  normalizeBasePath,
+  publicAppUrl,
+  injectBase,
+  updateMetadata,
+  basePathMiddleware,
+} from "./base-path.mjs";
 import "dotenv/config";
 import express from "express";
 import session from "express-session";
@@ -56,7 +63,13 @@ setInterval(() => {
 }, 60000).unref();
 const app = express();
 const FileStore = FileStoreFactory(session);
-const appUrl = process.env.APP_URL || "http://localhost:5173";
+// Optional path prefix such as "/hypercal"; empty serves the app at "/".
+const base = normalizeBasePath(process.env.BASE_PATH);
+// Public app URL including the prefix (APP_URL may or may not already end with it).
+const appUrl = publicAppUrl(
+  process.env.APP_URL || "http://localhost:5173",
+  base,
+);
 const allowedOrigins = new Set([
   new URL(appUrl).origin,
   ...(process.env.ALLOWED_ORIGINS || "")
@@ -81,6 +94,8 @@ app.use(
       process.env.COOKIE_SECURE === "true" ? undefined : false,
   }),
 );
+// Below this point routes are written without the prefix.
+if (base) app.use(basePathMiddleware(base));
 app.use("/api/imports", express.json({ limit: "5mb" }));
 app.use(express.json({ limit: "256kb" }));
 const plugins = createPluginService();
@@ -111,6 +126,9 @@ app.use(
       secure: process.env.COOKIE_SECURE === "true",
       sameSite: "lax",
       maxAge: 30 * 86400000,
+      // Every page and API call lives under the prefix on all origins (un-prefixed
+      // requests only redirect), so the session never leaks to sibling apps.
+      path: base || "/",
     },
   }),
 );
@@ -184,7 +202,7 @@ app.post("/api/native-auth/claim", async (req, res) => {
   res.json({ connected: true });
 });
 app.get("/auth/google", async (req, res) => {
-  if (!configured) return res.redirect("/?authError=not_configured");
+  if (!configured) return res.redirect(`${base}/?authError=not_configured`);
   let nativeId;
   if (req.query.native) {
     nativeId = String(req.query.native);
@@ -219,7 +237,7 @@ app.get("/auth/google", async (req, res) => {
 app.get("/auth/google/callback", async (req, res) => {
   const pending = req.session.oauth;
   delete req.session.oauth;
-  if (req.query.error) return res.redirect("/?authError=cancelled");
+  if (req.query.error) return res.redirect(`${base}/?authError=cancelled`);
   if (
     !pending ||
     pending.state !== req.query.state ||
@@ -261,11 +279,13 @@ app.get("/auth/google/callback", async (req, res) => {
     );
     req.session.accountId = user.sub;
     req.session.save((e) =>
-      e ? res.status(500).send("Unable to save sign-in.") : res.redirect("/"),
+      e
+        ? res.status(500).send("Unable to save sign-in.")
+        : res.redirect(`${base}/`),
     );
   } catch (e) {
     console.error("Google sign-in failed:", e.code || "oauth_error");
-    res.redirect("/?authError=failed");
+    res.redirect(`${base}/?authError=failed`);
   }
 });
 function auth(req, res, next) {
@@ -296,7 +316,9 @@ const sharedStore = registerSharedViews(app, auth, appUrl);
 registerPlugins(app, auth, plugins, appUrl);
 app.post("/api/logout", (req, res) =>
   req.session.destroy(() => {
-    res.clearCookie("hypercal.sid");
+    res.clearCookie("hypercal.sid", { path: base || "/" });
+    // A cookie from before the prefix was configured would otherwise linger.
+    if (base) res.clearCookie("hypercal.sid", { path: "/" });
     res.json({ ok: true });
   }),
 );
@@ -1121,7 +1143,8 @@ app.get("/downloads/android-update.json", (req, res) => {
   const file = resolve("dist/downloads/android-update.json");
   if (!existsSync(file))
     return res.status(404).json({ error: "Android build unavailable" });
-  res.sendFile(file);
+  if (!base) return res.sendFile(file);
+  res.type("json").send(updateMetadata(readFileSync(file, "utf8"), base));
 });
 app.get(["/download", "/downloads/hypercal-debug.apk"], (req, res) => {
   res.download(
@@ -1130,11 +1153,28 @@ app.get(["/download", "/downloads/hypercal-debug.apk"], (req, res) => {
     { headers: { "Cache-Control": "no-store" } },
   );
 });
-app.use(express.static(resolve("dist")));
+// With a prefix, index.html is never served as a raw static file: it gets the
+// prefixed <base href> that relative asset, API and service-worker URLs use.
+function sendIndex(req, res) {
+  if (!base) return res.sendFile(resolve("dist/index.html"));
+  res
+    .type("html")
+    .set("Cache-Control", "no-cache")
+    .send(injectBase(readFileSync(resolve("dist/index.html"), "utf8"), base));
+}
+if (base) app.get("/index.html", sendIndex);
+app.use(
+  express.static(
+    resolve("dist"),
+    // Under a prefix the bare "/hypercal" is the app itself, not a directory
+    // to redirect; the SPA handler below serves it.
+    base ? { index: false, redirect: false } : {},
+  ),
+);
 app.get("/{*path}", (req, res) => {
   if (req.path.startsWith("/api/") || req.path.startsWith("/auth/"))
     return res.status(404).json({ error: "Route not found." });
-  res.sendFile(resolve("dist/index.html"));
+  sendIndex(req, res);
 });
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);

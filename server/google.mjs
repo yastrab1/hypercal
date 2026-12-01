@@ -10,6 +10,7 @@ import { readEventColor } from "../src/event-colors.mjs";
 import { OAuth2Client } from "google-auth-library";
 import { readFileSync } from "node:fs";
 import { getAccount, upsertAccount } from "./store.mjs";
+import { normalizeBasePath, publicAppUrl } from "./base-path.mjs";
 let credentials = {};
 if (process.env.GOOGLE_CREDENTIALS_FILE) {
   const c = JSON.parse(
@@ -32,7 +33,7 @@ export function oauth() {
   return new OAuth2Client(
     clientId,
     clientSecret,
-    `${process.env.APP_URL || "http://localhost:5173"}/auth/google/callback`,
+    `${publicAppUrl(process.env.APP_URL || "http://localhost:5173", normalizeBasePath(process.env.BASE_PATH))}/auth/google/callback`,
   );
 }
 export async function clientFor(id) {

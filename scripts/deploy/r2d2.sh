@@ -71,14 +71,31 @@ for attempt in $(seq 1 30); do
 done
 test "$health" = healthy
 test "$(docker inspect "$container" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+# Optional runtime URL prefix (e.g. /hypercal) from the running container's env.
+base=$(docker inspect "$container" --format '{{range .Config.Env}}{{println .}}{{end}}' |
+  sed -n 's/^BASE_PATH=//p' | tail -n 1 | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s:/*$::')
+[[ -z "$base" || "$base" =~ ^(/[A-Za-z0-9._~-]+)+$ ]]
+app="$origin$base"
 verify=$(mktemp -d)
-curl --retry 3 --retry-all-errors -fsS "$origin/api/health"
-curl --retry 3 --retry-all-errors -fsS "$origin/downloads/android-update.json" -o "$verify/android-update.json"
-curl --retry 3 --retry-all-errors -fsS "$origin/download" -o "$verify/hypercal-debug.apk"
-cmp "$ANDROID_ARTIFACT_DIR/android-update.json" "$verify/android-update.json"
+curl --retry 3 --retry-all-errors -fsS "$app/api/health"
+curl --retry 3 --retry-all-errors -fsS "$app/downloads/android-update.json" -o "$verify/android-update.json"
+curl --retry 3 --retry-all-errors -fsS "$app/download" -o "$verify/hypercal-debug.apk"
+if [[ -z "$base" ]]; then
+  cmp "$ANDROID_ARTIFACT_DIR/android-update.json" "$verify/android-update.json"
+else
+  # The server prefixes only the metadata's download path.
+  python3 -c 'import json,sys; e=json.load(open(sys.argv[1])); s=json.load(open(sys.argv[2])); e["download"]=sys.argv[3]+e["download"]; assert s==e,(s,e)' \
+    "$ANDROID_ARTIFACT_DIR/android-update.json" "$verify/android-update.json" "$base"
+  # The native Android updater uses fixed un-prefixed paths and no redirects.
+  curl --retry 3 --retry-all-errors -fsS "$origin/downloads/android-update.json" -o /dev/null
+  # Un-prefixed navigations must land in the prefixed app.
+  test "$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$origin/")" = "302 $app/"
+fi
 cmp "$ANDROID_ARTIFACT_DIR/hypercal-debug.apk" "$verify/hypercal-debug.apk"
-curl --retry 3 --retry-all-errors -fsS "$origin/" -o "$verify/index.html"
+curl --retry 3 --retry-all-errors -fsS "$app/" -o "$verify/index.html"
 docker cp "$container:/app/dist/index.html" "$verify/image-index.html"
+# The server points the bundle's <base href="/"/> at the prefix at request time.
+[[ -z "$base" ]] || sed -i "s:<base href=\"/\"/>:<base href=\"$base/\"/>:" "$verify/image-index.html"
 cmp "$verify/index.html" "$verify/image-index.html"
 # Keep the operator checkout current, preserving runtime/private configuration.
 rsync -a --exclude=.git --exclude=.env --exclude='.env.*' --exclude=.data \
@@ -87,4 +104,4 @@ rsync -a --exclude=.git --exclude=.env --exclude='.env.*' --exclude=.data \
 printf '%s\n' "$GITHUB_SHA" > "$root/.deployed-sha"
 trap - ERR
 rm -rf "$verify" "$backup"
-echo "Deployed and verified $GITHUB_SHA at $origin"
+echo "Deployed and verified $GITHUB_SHA at $app"

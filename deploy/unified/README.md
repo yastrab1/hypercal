@@ -26,7 +26,7 @@ tailscale funnel status
 
 The public URL is `https://r2d2.tail6caf54.ts.net:10000`. Ports 443 and 8443 already serve other private services, so they are unchanged. Funnel permission is scoped to R2D2's Tailscale IP rather than all tailnet members. Host Tailscale configuration persists separately from the application container; rebuilding the container does not reset the tailnet's Serve/Funnel configuration.
 
-The private application `.env` uses that public URL as `APP_URL`, with `TRUST_PROXY=1` and `COOKIE_SECURE=true`. `ALLOWED_ORIGINS` retains the earlier private origin during the Android endpoint migration; it permits that exact origin without bypassing session authentication or CSRF tokens. Google OAuth also retains the older registered callbacks, adding the public URL followed by `/auth/google/callback`.
+The private application `.env` uses that public URL as `APP_URL`, with `TRUST_PROXY=1` and `COOKIE_SECURE=true`. `ALLOWED_ORIGINS` retains the earlier private origin during the Android endpoint migration; it permits that exact origin without bypassing session authentication or CSRF tokens. Google OAuth also retains the older registered callbacks, adding the public URL followed by `/auth/google/callback` (including `BASE_PATH` when one is set).
 
 To disable just HyperCal's public entry point:
 
@@ -35,6 +35,31 @@ tailscale funnel --https=10000 off
 ```
 
 Do not reset the whole Serve/Funnel configuration: other services use it.
+
+### Serving under `/hypercal` (BASE_PATH)
+
+HyperCal can share port 10000 with other apps by serving under a path prefix. The application reads `BASE_PATH` from its private `.env` at runtime; the image does not change. Without `BASE_PATH` it serves at `/` as before.
+
+1. In Google Cloud Console, add the redirect URI `https://r2d2.tail6caf54.ts.net:10000/hypercal/auth/google/callback` to the OAuth client (keep the existing ones until the switch is verified).
+2. In `/home/r2d2/hypercal/.env`, set:
+
+   ```dotenv
+   BASE_PATH=/hypercal
+   APP_URL=https://r2d2.tail6caf54.ts.net:10000/hypercal
+   ```
+
+   Then recreate only `hypercal` (`docker compose -f docker-compose.yml up -d --no-deps hypercal`). The container health check follows `BASE_PATH`.
+3. Map the Funnel path **without stripping the prefix**, then remove the root mapping:
+
+   ```sh
+   tailscale funnel --bg --https=10000 --set-path=/hypercal http://127.0.0.1:3791/hypercal
+   tailscale funnel status
+   ```
+
+   Port 8446 (tailnet, listed in `ALLOWED_ORIGINS`) can keep mapping `/` to `http://127.0.0.1:3791`: the server redirects un-prefixed page loads to `/hypercal/` and rejects un-prefixed writes with 404. The session cookie is scoped to `Path=/hypercal`; because every page and API call lives under the prefix on both origins, it works on both.
+4. Set the repository Actions variable `HYPERCAL_ANDROID_URL` to `https://r2d2.tail6caf54.ts.net:10000/hypercal` so new APKs load the prefixed UI. Installed APKs built for the root URL keep loading `/` on port 10000, which Funnel no longer forwards, so they need the new APK. The native updater keeps using fixed, un-prefixed `/downloads/android-update.json` and `/download` on port 10000. If Funnel no longer forwards those root paths, installed APKs cannot self-update until the updater learns the prefix, so either also map `/download` and `/downloads` on port 10000 or reinstall the APK.
+
+`scripts/deploy/r2d2.sh` reads `BASE_PATH` from the running container and verifies health, update metadata, the APK and the served HTML under the prefix, plus the 302 from `/`.
 
 ## CI deployment
 
