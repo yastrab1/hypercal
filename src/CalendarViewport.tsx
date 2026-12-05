@@ -304,6 +304,11 @@ function StableCalendar(props: ComponentProps<typeof CalendarCanvas>) {
             ? (...args) => latest.current.onEdit?.(...args)
             : undefined
         }
+        onMove={
+          props.onMove
+            ? (...args) => latest.current.onMove!(...args)
+            : undefined
+        }
       />
     ),
     [
@@ -313,6 +318,7 @@ function StableCalendar(props: ComponentProps<typeof CalendarCanvas>) {
       props.calendars,
       props.readOnly,
       !!props.onEdit,
+      !!props.onMove,
       props.monthWindow?.start.getTime(),
       props.monthWindow?.weeks,
       props.weekWindow?.start.getTime(),

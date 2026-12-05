@@ -1299,6 +1299,35 @@ export default function App() {
     close();
     flash(moving ? movedNotice : "Saved to Google Calendar.");
   }
+  // Drag-and-drop reschedule: optimistic, reverted if Google rejects it.
+  async function moveEvent(event: CalendarEvent, start: string, end: string) {
+    if (event.readOnly || (live && !canWrite)) return false;
+    const scope = await requestScope(event, "edit");
+    if (!scope) return false;
+    const same = (e: CalendarEvent) =>
+      e.id === event.id && e.calendarId === event.calendarId;
+    setPreview(null);
+    setEvents((es) => es.map((e) => (same(e) ? { ...e, start, end } : e)));
+    if (!live) {
+      flash("Moved in demo. Connect Google to save to your calendar.");
+      return true;
+    }
+    try {
+      await api(`/events/${encodeURIComponent(event.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ ...event, start, end, scope }),
+      });
+      flash("Moved in Google Calendar.");
+      return true;
+    } catch (error) {
+      setEvents((es) => es.map((e) => (same(e) ? event : e)));
+      setError((error as Error).message);
+      return false;
+    } finally {
+      calendarCache.invalidateEvents(accountId!);
+      setRefresh((n) => n + 1);
+    }
+  }
   async function deleteEvent(e: CalendarEvent, scope: RecurrenceScope) {
     if (e.readOnly) throw new Error("This event is read-only.");
     if (live && !canWrite)
@@ -2076,6 +2105,13 @@ export default function App() {
                 onEdit={
                   desktop && !Capacitor.isNativePlatform()
                     ? openEdit
+                    : undefined
+                }
+                onMove={
+                  desktop &&
+                  !Capacitor.isNativePlatform() &&
+                  (!live || canWrite)
+                    ? moveEvent
                     : undefined
                 }
                 onExpandDay={(d, anchor) => {

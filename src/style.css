@@ -5757,3 +5757,32 @@ label.quick-calendar-chip {
 .month-week .month-events { display: grid; grid-auto-rows: var(--ribbon-step); align-items: start; }
 .month-events .more-events { justify-self: start; }
 .month-events .event-chip { max-height: var(--ribbon-height); }
+
+/* Drag-and-drop rescheduling (mouse only) */
+.time-event[data-no-period-swipe],
+.event-chip[data-no-period-swipe],
+.calendar-ribbon[data-no-period-swipe] {
+  touch-action: manipulation;
+}
+.event-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  cursor: ns-resize;
+}
+.dragging {
+  pointer-events: none;
+  opacity: 0.85;
+  z-index: 20 !important;
+  box-shadow: 0 6px 18px oklch(0.2 0.02 270 / 0.22);
+}
+body.event-dragging,
+body.event-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+.month-cell.drop-target {
+  background: color-mix(in oklch, var(--accent, #039be5) 10%, transparent);
+}
