@@ -1,11 +1,12 @@
 import { EditorPicker } from "./EditorPicker";
 import { useId, useRef, useState } from "react";
-import { CalendarDays, X } from "lucide-react";
+import { CalendarDays, Clock, X } from "lucide-react";
 import { format } from "date-fns";
 import {
   calendarMention,
   findCalendars,
   type QuickDate,
+  type QuickTime,
 } from "./quick-entry.mjs";
 import type { Calendar } from "./types";
 
@@ -17,6 +18,9 @@ export function SmartEventTitle({
   onCalendar,
   date,
   onLiteralDate,
+  time = null,
+  effectiveTime = "",
+  onLiteralTime,
   smart,
   defaultDate,
   onDetails,
@@ -30,6 +34,10 @@ export function SmartEventTitle({
   onCalendar: (id: string) => void;
   date: QuickDate | null;
   onLiteralDate: () => void;
+  time?: QuickTime | null;
+  /** The schedule the parsed time resolves to, e.g. "09:00 – 11:00". */
+  effectiveTime?: string;
+  onLiteralTime?: () => void;
   smart: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -64,7 +72,7 @@ export function SmartEventTitle({
           ref={input}
           autoFocus
           name="title"
-          placeholder={smart ? "Add title, date, @calendar" : "Add title"}
+          placeholder={smart ? "Add title, date, time, @calendar" : "Add title"}
           required
           maxLength={1024}
           value={value}
@@ -179,9 +187,23 @@ export function SmartEventTitle({
                 {format(new Date(defaultDate + "T12:00:00"), "EEE, d MMM")}
               </button>
             )}
+            {time && (
+              <button
+                type="button"
+                className="quick-date-chip"
+                onClick={onLiteralTime}
+                aria-label={`Keep ${time.phrase} as title text`}
+                title="Keep these words in the title instead"
+              >
+                <Clock size={14} />
+                {effectiveTime}
+                <X size={13} />
+              </button>
+            )}
           </div>
           <p className="quick-entry-help" id={`${listId}-help`}>
-            Try “tmrw”, “in 2 days”, “mon”, “11.2” or @calendar.{" "}
+            Try “tmrw”, “mon”, “11.2”, “9 o’clock”, “9.00 until 1100”, “all
+            day” or @calendar.{" "}
             <span className="quick-keyboard-hint">
               ↑ ↓ to choose, Enter to select.
             </span>

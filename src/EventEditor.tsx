@@ -1,7 +1,12 @@
 import { EditorPicker } from "./EditorPicker";
 import { eventInstant, zonedInput } from "./editor-time.mjs";
 import { SmartEventTitle } from "./SmartEventTitle";
-import { parseQuickDate, withoutDatePhrase } from "./quick-entry.mjs";
+import {
+  maskPhrase,
+  parseQuickDate,
+  parseQuickTime,
+  withoutDatePhrase,
+} from "./quick-entry.mjs";
 import { cleanTags } from "./tags.mjs";
 import { NotificationPicker } from "./NotificationPicker";
 import { notificationFields } from "./notifications.mjs";
@@ -59,9 +64,14 @@ export function EventEditor({
   const [details, setDetails] = useState(!!event);
   const [title, setTitle] = useState(event?.title || "");
   const [literalDate, setLiteralDate] = useState(false);
+  const [literalTime, setLiteralTime] = useState(false);
   const [today] = useState(() => new Date());
+  // Times are read first so "9.12 until 10.30" is not also taken as a date.
+  const quickTime = !event && !literalTime ? parseQuickTime(title) : null;
   const quickDate =
-    !event && !literalDate ? parseQuickDate(title, today) : null;
+    !event && !literalDate
+      ? parseQuickDate(maskPhrase(title, quickTime), today)
+      : null;
   const [eventTags, setEventTags] = useState<string[]>(event?.tags || []);
 
   const [color, setColor] = useState(event?.color || "");
@@ -107,7 +117,7 @@ export function EventEditor({
         : endWall.slice(0, 10),
     );
   const effectiveStart = quickDate?.date || startInput;
-  const effectiveEnd = quickDate
+  const datedEnd = quickDate
     ? format(
         addDays(
           new Date(quickDate.date + "T12:00:00"),
@@ -122,11 +132,56 @@ export function EventEditor({
         "yyyy-MM-dd",
       )
     : endInput;
+  // A time in the title ("9 o'clock", "9.00 until 1100", "whole day")
+  // overrides the schedule fields; a start alone keeps the current duration.
+  const minutesOf = (time: string) =>
+    Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  const timeText = (minutes: number) =>
+    `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  const duration = Math.max(
+    15,
+    differenceInCalendarDays(
+      new Date(endInput + "T12:00:00"),
+      new Date(startInput + "T12:00:00"),
+    ) *
+      1440 +
+      minutesOf(endTime) -
+      minutesOf(startTime) || 60,
+  );
+  const timed = !!quickTime && !quickTime.allDay;
+  const effectiveAllDay = quickTime ? !!quickTime.allDay : allDay;
+  const effectiveStartTime = (timed && quickTime.start) || startTime;
+  const quickEndMinutes = !timed
+    ? null
+    : quickTime.end
+      ? minutesOf(quickTime.end) +
+        (quickTime.endNextDay ||
+        (!quickTime.start && minutesOf(quickTime.end) <= minutesOf(startTime))
+          ? 1440
+          : 0)
+      : minutesOf(effectiveStartTime) + duration;
+  const effectiveEndTime =
+    quickEndMinutes === null ? endTime : timeText(quickEndMinutes);
+  const effectiveEnd =
+    quickEndMinutes === null
+      ? datedEnd
+      : format(
+          addDays(
+            new Date(effectiveStart + "T12:00:00"),
+            Math.floor(
+              quickEndMinutes / 1440,
+            ),
+          ),
+          "yyyy-MM-dd",
+        );
   const commitQuickDate = () => {
-    if (!quickDate) return;
-    setTitle(withoutDatePhrase(title, quickDate));
+    if (!quickDate && !quickTime) return;
+    setTitle(withoutDatePhrase(title, quickDate, quickTime));
     setStartInput(effectiveStart);
     setEndInput(effectiveEnd);
+    setAllDay(effectiveAllDay);
+    setStartTime(effectiveStartTime);
+    setEndTime(effectiveEndTime);
   };
   const calendar = calendars.find((c) => c.id === calendarId);
   const writable = calendars.filter((c) => !c.readOnly);
@@ -152,7 +207,7 @@ export function EventEditor({
     setError("");
     const cleanTitle = event
       ? title.trim()
-      : withoutDatePhrase(title, quickDate);
+      : withoutDatePhrase(title, quickDate, quickTime);
     if (!cleanTitle) {
       setError("Add an event title as well as a date.");
       return;
@@ -176,19 +231,19 @@ export function EventEditor({
     }
     const f = new FormData(e.currentTarget);
     try {
-      const s = allDay
+      const s = effectiveAllDay
         ? effectiveStart
         : eventInstant(
             effectiveStart,
-            startTime,
+            effectiveStartTime,
             timezone,
             event?.allDay ? undefined : event?.start,
           );
-      const t = allDay
+      const t = effectiveAllDay
         ? format(addDays(new Date(effectiveEnd + "T12:00:00"), 1), "yyyy-MM-dd")
         : eventInstant(
             effectiveEnd,
-            endTime,
+            effectiveEndTime,
             timezone,
             event?.allDay ? undefined : event?.end,
           );
@@ -207,7 +262,7 @@ export function EventEditor({
           location: String(f.get("location")),
           start: s,
           end: t,
-          allDay,
+          allDay: effectiveAllDay,
           color: color || null,
           readOnly: false,
           source: live ? "google" : "demo",
@@ -275,12 +330,21 @@ export function EventEditor({
               parseQuickDate(title, today)?.phrase
             )
               setLiteralDate(false);
+            if (parseQuickTime(value)?.phrase !== parseQuickTime(title)?.phrase)
+              setLiteralTime(false);
           }}
           calendars={calendars}
           calendarId={calendarId}
           onCalendar={setCalendarId}
           date={quickDate}
           onLiteralDate={() => setLiteralDate(true)}
+          time={quickTime}
+          effectiveTime={
+            effectiveAllDay
+              ? "All day"
+              : `${effectiveStartTime} – ${effectiveEndTime}`
+          }
+          onLiteralTime={() => setLiteralTime(true)}
           smart={!event}
           defaultDate={effectiveStart}
           onDetails={() => setDetails(true)}
@@ -318,8 +382,11 @@ export function EventEditor({
                 <input
                   type="checkbox"
                   role="switch"
-                  checked={allDay}
-                  onChange={(e) => setAllDay(e.target.checked)}
+                  checked={effectiveAllDay}
+                  onChange={(e) => {
+                    commitQuickDate();
+                    setAllDay(e.target.checked);
+                  }}
                 />
               </label>
             </div>
@@ -339,7 +406,7 @@ export function EventEditor({
                   }}
                 />
               </label>
-              {!allDay && (
+              {!effectiveAllDay && (
                 <label className="field">
                   <span className="sr-only">Start time</span>
                   <input
@@ -347,8 +414,11 @@ export function EventEditor({
                     required
                     name="startTime"
                     type="time"
-                    value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
+                    value={effectiveStartTime}
+                    onChange={(e) => {
+                      commitQuickDate();
+                      setStartTime(e.target.value);
+                    }}
                   />
                 </label>
               )}
@@ -356,10 +426,10 @@ export function EventEditor({
             <div className="event-datetime-row">
               <label className="field">
                 <span className="editor-date-label">
-                  {allDay ? "Last day" : "Ends"}
+                  {effectiveAllDay ? "Last day" : "Ends"}
                 </span>
                 <input
-                  aria-label={allDay ? "Last day" : "End date"}
+                  aria-label={effectiveAllDay ? "Last day" : "End date"}
                   required
                   type="date"
                   value={effectiveEnd}
@@ -369,7 +439,7 @@ export function EventEditor({
                   }}
                 />
               </label>
-              {!allDay && (
+              {!effectiveAllDay && (
                 <label className="field">
                   <span className="sr-only">End time</span>
                   <input
@@ -377,13 +447,16 @@ export function EventEditor({
                     required
                     name="endTime"
                     type="time"
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
+                    value={effectiveEndTime}
+                    onChange={(e) => {
+                      commitQuickDate();
+                      setEndTime(e.target.value);
+                    }}
                   />
                 </label>
               )}
             </div>
-            {!allDay && (
+            {!effectiveAllDay && (
               <div className="event-detail-row">
                 <Globe size={16} />
                 <span className="property-label">Time zone</span>
