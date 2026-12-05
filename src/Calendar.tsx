@@ -10,6 +10,7 @@ import {
   differenceInCalendarDays,
 } from "date-fns";
 import type { Calendar, CalendarEvent, Layout } from "./types";
+import { startEventDrag, type DragMode, type MoveEvent } from "./event-drag";
 import { weekSegments } from "./domain.mjs";
 import {
   calendarDay,
@@ -29,6 +30,8 @@ export function onDay(e: CalendarEvent, date: Date) {
 }
 interface Props {
   onEdit?: (event: CalendarEvent) => void;
+  /** Enables mouse dragging of writable events. */
+  onMove?: MoveEvent;
   monthWindow?: { start: Date; weeks: number };
   weekWindow?: { start: Date; days: number };
   readOnly?: boolean;
@@ -44,7 +47,29 @@ interface Props {
 type Actions = Pick<
   Props,
   "onEvent" | "onCreate" | "onDate" | "onExpandDay"
-> & { edit: (event: CalendarEvent, ev: React.MouseEvent) => void };
+> & {
+  edit: (event: CalendarEvent, ev: React.MouseEvent) => void;
+  drag: (
+    event: CalendarEvent,
+    ev: React.PointerEvent<HTMLElement>,
+    mode: DragMode,
+  ) => void;
+};
+// Spread onto an event element: lets it be dragged and keeps the period
+// swipe gesture from claiming the same pointer.
+function dragProps(
+  event: CalendarEvent,
+  actions: Actions,
+  readOnly: boolean,
+  mode: DragMode,
+) {
+  if (readOnly || event.readOnly) return {};
+  return {
+    "data-no-period-swipe": "",
+    onPointerDown: (ev: React.PointerEvent<HTMLElement>) =>
+      actions.drag(event, ev, mode),
+  };
+}
 type Color = (event: CalendarEvent) => string;
 export function CalendarCanvas(props: Props) {
   const {
@@ -56,6 +81,7 @@ export function CalendarCanvas(props: Props) {
     weekWindow,
     readOnly = false,
   } = props;
+  const locked = readOnly || !props.onMove;
   const [mobile, setMobile] = useState(
     () => matchMedia("(max-width: 760px)").matches,
   );
@@ -77,6 +103,10 @@ export function CalendarCanvas(props: Props) {
         ev.stopPropagation();
         if (!latest.current.readOnly && !event.readOnly)
           latest.current.onEdit?.(event);
+      },
+      drag: (event, ev, mode) => {
+        const { onMove, readOnly } = latest.current;
+        if (onMove && !readOnly) startEventDrag(ev, event, mode, onMove);
       },
     }),
     [],
@@ -180,6 +210,7 @@ export function CalendarCanvas(props: Props) {
               today={today}
               capacity={capacity}
               readOnly={readOnly}
+              locked={locked}
               showMonth={!!monthWindow}
               color={color}
               actions={actions}
@@ -236,6 +267,7 @@ export function CalendarCanvas(props: Props) {
               segment={segment}
               color={color}
               actions={actions}
+              locked={locked}
             />
           ))}
         </div>
@@ -260,6 +292,7 @@ export function CalendarCanvas(props: Props) {
                   : null
               }
               readOnly={readOnly}
+              locked={locked}
               color={color}
               actions={actions}
             />
@@ -333,6 +366,7 @@ const MonthWeek = memo(function MonthWeek({
   today,
   capacity,
   readOnly,
+  locked,
   showMonth,
   color,
   actions,
@@ -342,6 +376,7 @@ const MonthWeek = memo(function MonthWeek({
   today: number;
   capacity: number;
   readOnly: boolean;
+  locked: boolean;
   showMonth: boolean;
   color: Color;
   actions: Actions;
@@ -355,6 +390,7 @@ const MonthWeek = memo(function MonthWeek({
         return (
           <div
             key={i}
+            data-drop-day={format(day.date, "yyyy-MM-dd")}
             className={`month-cell ${day.date.getFullYear() * 12 + day.date.getMonth() !== month ? "outside" : ""}`}
             onClick={(ev) => {
               if (!(ev.target as HTMLElement).closest("button"))
@@ -386,6 +422,7 @@ const MonthWeek = memo(function MonthWeek({
                   event={e}
                   color={color}
                   actions={actions}
+                  locked={locked}
                 />
               ))}
               {hidden > 0 && (
@@ -419,6 +456,7 @@ const MonthWeek = memo(function MonthWeek({
             segment={s}
             color={color}
             actions={actions}
+            locked={locked}
             month
           />
         ))}
@@ -431,14 +469,17 @@ function EventChip({
   event: e,
   color,
   actions,
+  locked,
 }: {
   row: number;
   event: CalendarEvent;
   color: Color;
   actions: Actions;
+  locked: boolean;
 }) {
   return (
     <button
+      {...dragProps(e, actions, locked, "days")}
       className={`event-chip compact ${e.allDay ? "all-day" : ""}`}
       style={{ gridRow: row, "--event-color": color(e) } as React.CSSProperties}
       onClick={(ev) => {
@@ -458,15 +499,18 @@ function Ribbon({
   segment: s,
   color,
   actions,
+  locked,
   month = false,
 }: {
   segment: CalendarWeekBucket["ribbons"][number];
   color: Color;
   actions: Actions;
+  locked: boolean;
   month?: boolean;
 }) {
   return (
     <button
+      {...dragProps(s.event, actions, locked, "days")}
       className={`calendar-ribbon ${s.continuesBefore ? "continues-before" : ""} ${s.continuesAfter ? "continues-after" : ""}`}
       style={
         {
@@ -516,6 +560,7 @@ const TimeColumn = memo(function TimeColumn({
   selected,
   nowMinute,
   readOnly,
+  locked,
   color,
   actions,
 }: {
@@ -523,13 +568,16 @@ const TimeColumn = memo(function TimeColumn({
   selected: boolean;
   nowMinute: number | null;
   readOnly: boolean;
+  locked: boolean;
   color: Color;
   actions: Actions;
 }) {
   const dateKey = format(day.date, "yyyy-MM-dd"),
     dateLabel = format(day.date, "EEEE MMMM d");
   return (
-    <div className={`day-column ${nowMinute !== null ? "is-today" : ""}`}>
+    <div
+      data-drop-day={dateKey}
+      className={`day-column ${nowMinute !== null ? "is-today" : ""}`}>
       {Array.from({ length: 24 }, (_, h) => (
         <button
           key={h}
@@ -578,6 +626,7 @@ const TimeColumn = memo(function TimeColumn({
       ))}
       {day.positioned.map((e) => (
         <button
+          {...dragProps(e, actions, locked, "move")}
           key={`${e.calendarId}:${e.id}`}
           className="time-event"
           style={
@@ -598,6 +647,16 @@ const TimeColumn = memo(function TimeColumn({
             {format(eventDate(e.end), "HH:mm")}
           </span>
           {e.location && <span className="event-location">{e.location}</span>}
+          {!locked &&
+            !e.readOnly &&
+            // Resize only from the column where the event actually ends.
+            calendarDay(new Date(+eventDate(e.end) - 1)) === day.number && (
+            <span
+              className="event-resize"
+              aria-hidden="true"
+              onPointerDown={(ev) => actions.drag(e, ev, "resize")}
+            />
+          )}
         </button>
       ))}
       {nowMinute !== null && (
