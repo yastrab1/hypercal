@@ -5764,17 +5764,68 @@ label.quick-calendar-chip {
 .calendar-ribbon[data-no-period-swipe] {
   touch-action: manipulation;
 }
+.time-event[data-no-period-swipe] {
+  cursor: grab;
+}
+/* Edge grips: a wide hit area with a small visible bar on hover. */
 .event-resize {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
-  height: 6px;
+  height: 9px;
   cursor: ns-resize;
+  z-index: 1;
+}
+.event-resize-start {
+  top: 0;
+}
+.event-resize-end {
+  bottom: 0;
+}
+.event-resize::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 22px;
+  height: 3px;
+  margin-left: -11px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.time-event:hover .event-resize::after,
+.time-event.dragging .event-resize::after {
+  opacity: 0.7;
+}
+.event-resize:hover::after {
+  opacity: 1;
+}
+.time-event:hover .event-resize-start,
+.time-event:hover .event-resize-end {
+  background: color-mix(in oklch, var(--event-color) 10%, transparent);
+}
+.drag-label {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1000;
+  pointer-events: none;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: oklch(0.99 0 0);
+  background: oklch(0.25 0.02 270 / 0.92);
+  box-shadow: 0 4px 14px oklch(0.2 0.02 270 / 0.25);
 }
 .dragging {
   pointer-events: none;
-  opacity: 0.85;
+  opacity: 0.9;
+  outline: 2px solid var(--event-color, var(--accent));
+  outline-offset: -1px;
   z-index: 20 !important;
   box-shadow: 0 6px 18px oklch(0.2 0.02 270 / 0.22);
 }

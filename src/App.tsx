@@ -1307,6 +1307,8 @@ export default function App() {
     const same = (e: CalendarEvent) =>
       e.id === event.id && e.calendarId === event.calendarId;
     setPreview(null);
+    // The calendar passes a laid-out copy; keep the stored event for reverts.
+    const original = events.find(same) || event;
     setEvents((es) => es.map((e) => (same(e) ? { ...e, start, end } : e)));
     if (!live) {
       flash("Moved in demo. Connect Google to save to your calendar.");
@@ -1315,12 +1317,12 @@ export default function App() {
     try {
       await api(`/events/${encodeURIComponent(event.id)}`, {
         method: "PATCH",
-        body: JSON.stringify({ ...event, start, end, scope }),
+        body: JSON.stringify({ ...original, start, end, scope }),
       });
       flash("Moved in Google Calendar.");
       return true;
     } catch (error) {
-      setEvents((es) => es.map((e) => (same(e) ? event : e)));
+      setEvents((es) => es.map((e) => (same(e) ? original : e)));
       setError((error as Error).message);
       return false;
     } finally {
