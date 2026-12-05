@@ -649,14 +649,26 @@ const TimeColumn = memo(function TimeColumn({
           {e.location && <span className="event-location">{e.location}</span>}
           {!locked &&
             !e.readOnly &&
-            // Resize only from the column where the event actually ends.
+            e.bottom - e.top >= 30 &&
+            // Each edge is resizable only in the column where it lies.
+            calendarDay(eventDate(e.start)) === day.number && (
+              <span
+                className="event-resize event-resize-start"
+                aria-hidden="true"
+                title="Drag to change the start"
+                onPointerDown={(ev) => actions.drag(e, ev, "resize-start")}
+              />
+            )}
+          {!locked &&
+            !e.readOnly &&
             calendarDay(new Date(+eventDate(e.end) - 1)) === day.number && (
-            <span
-              className="event-resize"
-              aria-hidden="true"
-              onPointerDown={(ev) => actions.drag(e, ev, "resize")}
-            />
-          )}
+              <span
+                className="event-resize event-resize-end"
+                aria-hidden="true"
+                title="Drag to change the end"
+                onPointerDown={(ev) => actions.drag(e, ev, "resize")}
+              />
+            )}
         </button>
       ))}
       {nowMinute !== null && (
