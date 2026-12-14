@@ -15,7 +15,8 @@
     "perf:build": "vite build --config scripts/performance/vite.config.ts",
     "perf:serve": "node scripts/performance/serve.mjs",
     "perf:cache": "node scripts/performance/cache.mjs",
-    "perf:report": "node scripts/performance/report.mjs"
+    "perf:report": "node scripts/performance/report.mjs",
+    "cli": "node cli/hypercal.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
@@ -57,5 +58,8 @@
   "bugs": {
     "url": "https://github.com/yastrab1/hypercal/issues"
   },
-  "homepage": "https://github.com/yastrab1/hypercal#readme"
+  "homepage": "https://github.com/yastrab1/hypercal#readme",
+  "bin": {
+    "hypercal": "cli/hypercal.mjs"
+  }
 }

@@ -88,6 +88,39 @@ npm test
 npm run build
 ```
 
+## Command line
+
+Use Node.js 22.13+ and a running HyperCal server with [Google Calendar configured](#connect-google-calendar). From the repository root, run `npm link` to install the `hypercal` command, or run `./cli/hypercal.mjs` directly. The CLI uses the server's HTTP API. Google credentials stay on the server.
+
+```sh
+# Omit this for the local backend at http://127.0.0.1:3001.
+export HYPERCAL_URL=https://calendar.example.com/hypercal
+hypercal login
+hypercal calendars
+hypercal events list --from 2027-01-01 --to 2027-02-01
+hypercal events create --title "Project sync" \
+  --start 2027-01-15T10:00:00Z --end 2027-01-15T10:30:00Z --timezone UTC
+hypercal events get EVENT_ID
+hypercal events update EVENT_ID --location "Room 3"
+hypercal events delete EVENT_ID --yes
+```
+
+Open the login link in your browser within five minutes. Include the deployment prefix in `HYPERCAL_URL` and use HTTPS for remote servers. The CLI saves a private session cookie per server under `$XDG_CONFIG_HOME/hypercal` (default `~/.config/hypercal`). Run `hypercal logout` to end that session. Commands print JSON to stdout and errors to stderr. Run `hypercal --help` for all options.
+
+Use the `id` from creation or listing in place of `EVENT_ID`. Events and new views use your primary calendar unless you specify `--calendar ID`. Repeat it for lists and views. Lists default to the next seven days. Date-only list bounds are midnight UTC. For an all-day event, use two dates with an exclusive end, such as `--start 2027-01-15 --end 2027-01-16` for January 15. Timed events require a UTC offset or `Z`.
+
+Get, update and delete require a server with `GET /api/events/:id`. Edits and deletions fetch the current Google event and use its ETag to detect conflicting writes. A recurring occurrence defaults to that instance. Use `--scope all` for the whole series or `--scope following` for that occurrence and later ones. Splitting a series resets future exceptions.
+
+```sh
+hypercal views add --name "Projects" --layout week --include "Project,sync" --default
+hypercal views list
+hypercal views default week builtin
+hypercal settings get
+hypercal settings set --notification 15
+```
+
+The notification default applies to new events. Use `calendar`, `none` or 0–40320 minutes. Override it per event with `--notification`. Device-local settings such as theme stay in the app.
+
 ## Docker and Compose
 
 The multi-stage Docker image builds the web interface and installs production dependencies. Its build context excludes secrets, runtime data and Android signing keys. Node runs without root privileges; Compose keeps `/data` writable while the image filesystem is read-only.

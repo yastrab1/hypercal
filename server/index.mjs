@@ -210,7 +210,7 @@ app.get("/auth/google", async (req, res) => {
     if (!a || a.launched || Date.now() > a.expires)
       return res
         .status(400)
-        .send("Sign-in link expired. Start again in the HyperCal Android app.");
+        .send("Sign-in link expired. Start again in HyperCal.");
     a.launched = true;
   }
   const client = oauth();
@@ -266,12 +266,12 @@ app.get("/auth/google/callback", async (req, res) => {
     if (pending.nativeId) {
       const attempt = nativeAttempts.get(pending.nativeId);
       if (!attempt || Date.now() > attempt.expires)
-        return res.status(400).send("Android sign-in expired. Please retry.");
+        return res.status(400).send("HyperCal sign-in expired. Please retry.");
       attempt.accountId = user.sub;
       return res
         .type("html")
         .send(
-          '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HyperCal connected</title><body><h1>Google Calendar connected</h1><p>Return to the HyperCal Android app to continue.</p></body></html>',
+          '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HyperCal connected</title><body><h1>Google Calendar connected</h1><p>Return to the HyperCal app or terminal where you started sign-in.</p></body></html>',
         );
     }
     await new Promise((done, fail) =>
@@ -777,6 +777,30 @@ app.get("/api/events", auth, async (req, res) => {
       { status: 502 },
     );
   res.json({ events, warnings, refreshedAt: new Date().toISOString() });
+});
+app.get("/api/events/:id", auth, async (req, res) => {
+  const accountId = req.session.accountId;
+  const calendarId = z.string().min(1).max(1024).parse(req.query.calendarId);
+  const eventId = z.string().min(1).max(1024).parse(req.params.id);
+  if (eventId === "." || eventId === "..")
+    return res.status(400).json({ error: "Invalid event ID." });
+  const calendars = await allPages(
+    accountId,
+    "users/me/calendarList?maxResults=250",
+  );
+  const calendar = calendars.find(
+    (c) => c.id === calendarId && c.accessRole !== "freeBusyReader",
+  );
+  if (!calendar)
+    return res.status(404).json({ error: "Google calendar not found." });
+  // An edit needs the current ETag, even when a cached range is available.
+  const event = await googleRequest(
+    accountId,
+    `calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
+  );
+  if (event.status === "cancelled" || !event.start || !event.end)
+    return res.status(404).json({ error: "Event not found." });
+  res.json(normalizeEvent(event, calendar));
 });
 const eventSchema = z
   .object({
