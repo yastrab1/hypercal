@@ -68,6 +68,38 @@ export function saveViewDefinition(id, item, itemId) {
     ? updateItem(id, "views", itemId, item)
     : addItem(id, "views", item);
 }
+// Replace the saved order of an account's views. `ids` must name every view
+// exactly once, so a stale client cannot drop or duplicate views.
+export function reorderViews(id, ids) {
+  const account = getAccount(id);
+  const byId = new Map(account.views.map((v) => [v.id, v]));
+  if (
+    ids.length !== account.views.length ||
+    new Set(ids).size !== ids.length ||
+    ids.some((viewId) => !byId.has(viewId))
+  )
+    return null;
+  account.views = ids.map((viewId) => byId.get(viewId));
+  save();
+  return account.views;
+}
+// Imported/subscribed calendars keep their color on the subscription. Google
+// calendars get a HyperCal-only override; null restores Google's color.
+export function setCalendarColor(id, calendarId, color) {
+  const account = getAccount(id);
+  const subscription = account.subscriptions.find((s) => s.id === calendarId);
+  if (subscription) {
+    if (!color) return false;
+    subscription.color = color;
+  } else {
+    const colors = { ...account.calendarColors };
+    if (color) colors[calendarId] = color;
+    else delete colors[calendarId];
+    account.calendarColors = colors;
+  }
+  save();
+  return true;
+}
 export function setLayoutDefault(id, layout, viewId) {
   const account = getAccount(id);
   if (

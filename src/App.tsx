@@ -50,6 +50,7 @@ import {
   Puzzle,
   Users,
   ChevronDown,
+  ChevronUp,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -1447,6 +1448,66 @@ export default function App() {
     if (activeView === v.id) setActiveView(null);
     close();
   }
+  // Move a custom view one place up or down among the sidebar's custom views.
+  async function moveView(v: SavedView, step: -1 | 1) {
+    const custom = views.filter((x) => !x.isDefault);
+    const target = custom[custom.indexOf(v) + step];
+    if (!target) return;
+    const from = views.indexOf(v),
+      to = views.indexOf(target);
+    const next = [...views];
+    [next[from], next[to]] = [next[to], next[from]];
+    const previous = views;
+    setViews(next);
+    if (!live) return;
+    try {
+      if (!canWrite) throw new Error("Connect and sync before reordering views.");
+      setViews(
+        await api<SavedView[]>("/views/order", {
+          method: "PUT",
+          body: JSON.stringify({ ids: next.map((x) => x.id) }),
+        }),
+      );
+    } catch (e) {
+      setViews(previous);
+      setError((e as Error).message);
+    }
+  }
+  // Color pickers fire on every drag step; save the last color after a pause.
+  const colorSaves = useRef(new Map<string, number>());
+  function changeCalendarColor(c: Calendar, color: string) {
+    setCalendars((cs) => {
+      const next = cs.map((x) => (x.id === c.id ? { ...x, color } : x));
+      if (!live)
+        localStorage.setItem("hypercal.demo.calendars", JSON.stringify(next));
+      return next;
+    });
+    if (!live) return;
+    window.clearTimeout(colorSaves.current.get(c.id));
+    colorSaves.current.set(
+      c.id,
+      window.setTimeout(async () => {
+        colorSaves.current.delete(c.id);
+        try {
+          if (!canWrite)
+            throw new Error("Connect and sync before changing colors.");
+          const saved = await api<{ color: string; synced: boolean }>(
+            `/calendars/${encodeURIComponent(c.id)}`,
+            { method: "PATCH", body: JSON.stringify({ color }) },
+          );
+          if (!saved.synced)
+            flash(
+              "Color saved in HyperCal only. Reconnect Google in Settings to also change it in Google Calendar.",
+            );
+        } catch (e) {
+          setCalendars((cs) =>
+            cs.map((x) => (x.id === c.id ? { ...x, color: c.color } : x)),
+          );
+          setError((e as Error).message);
+        }
+      }, 500),
+    );
+  }
   const monthStart = startOfWeek(startOfMonth(date), { weekStartsOn: 1 });
   const headerTitle =
     layout === "year" ? format(date, "yyyy") : format(date, "MMMM yyyy");
@@ -1730,7 +1791,7 @@ export default function App() {
           })}
           {views
             .filter((v) => !v.isDefault)
-            .map((v) => (
+            .map((v, i, list) => (
               <div
                 className={`view-item ${activeView === v.id ? "active" : ""}`}
                 key={v.id}
@@ -1740,6 +1801,24 @@ export default function App() {
                   <span>{v.name}</span>
                   <kbd>{views.indexOf(v) < 9 ? views.indexOf(v) + 1 : ""}</kbd>
                 </button>
+                <span className="view-order">
+                  <button
+                    aria-label={`Move ${v.name} up`}
+                    title="Move up"
+                    disabled={i === 0}
+                    onClick={() => moveView(v, -1)}
+                  >
+                    <ChevronUp size={12} />
+                  </button>
+                  <button
+                    aria-label={`Move ${v.name} down`}
+                    title="Move down"
+                    disabled={i === list.length - 1}
+                    onClick={() => moveView(v, 1)}
+                  >
+                    <ChevronDown size={12} />
+                  </button>
+                </span>
                 <button
                   className="view-edit"
                   aria-label={`Edit ${v.name}`}
@@ -1836,6 +1915,15 @@ export default function App() {
                 />
                 <span>{c.name}</span>
                 {c.source === "ical" && <Link size={12} />}
+                <input
+                  type="color"
+                  className="calendar-color"
+                  value={c.color}
+                  aria-label={`Color for ${c.name}`}
+                  title="Change color"
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => changeCalendarColor(c, e.target.value)}
+                />
               </label>
             ))}
           </div>
@@ -2373,7 +2461,7 @@ export default function App() {
               {live ? (
                 <>
                   <button className="secondary-button" onClick={connectGoogle}>
-                    Reconnect Google / allow calendar creation
+                    Reconnect Google / allow calendar creation and colors
                   </button>
                   <div className="connected-account">
                     <CheckCircle2 size={18} />

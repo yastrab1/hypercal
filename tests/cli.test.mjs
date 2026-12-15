@@ -19,6 +19,8 @@ test("help and argument errors need no server or session", async () => {
     [["events", "update", "123"], /at least one/],
     [["events", "list", "--typo"], /Unknown option/],
     [["views", "add", "--name", "Work"], /--layout/],
+    [["calendars", "color", "work", "pink"], /#rrggbb/],
+    [["views", "order"], /Invalid arguments/],
   ]) {
     await assert.rejects(exec(process.execPath, [cli, ...args]), {
       code: 1,
@@ -54,6 +56,7 @@ test("CLI signs in, manages Google events and HyperCal settings over prefixed HT
   const eventsPath =
     "/calendar/v3/calendars/" + encodeURIComponent(calendarId) + "/events";
   let event,
+    calendarPatch,
     conflict = false;
   t.mock.method(google, "request", async ({ url, method, data, headers }) => {
     const { pathname, searchParams } = new URL(url);
@@ -71,6 +74,13 @@ test("CLI signs in, manages Google events and HyperCal settings over prefixed HT
           ],
         },
       };
+    if (pathname.startsWith("/calendar/v3/users/me/calendarList/")) {
+      assert.equal(method, "PATCH");
+      assert.equal(decodeURIComponent(pathname.split("/").at(-1)), calendarId);
+      assert.equal(searchParams.get("colorRgbFormat"), "true");
+      calendarPatch = data;
+      return { data };
+    }
     if (pathname === eventsPath && method === "POST") {
       event = { ...data, id: "abc123", etag: '"v1"' };
     } else if (pathname === eventsPath && method === "GET") {
@@ -165,6 +175,41 @@ test("CLI signs in, manages Google events and HyperCal settings over prefixed HT
   assert.equal(view.isDefault, true);
   await run("views", "default", "week", "builtin");
   assert.equal((await run("views", "list"))[0].isDefault, false);
+  await run("views", "add", "--name", "Later", "--layout", "day");
+  const order = (await run("views", "list")).map((v) => v.id).reverse();
+  assert.deepEqual(
+    (await run("views", "order", ...order)).map((v) => v.id),
+    order,
+  );
+  await assert.rejects(run("views", "order", order[0]), /HTTP 409/);
+
+  // Without Google's calendar list write scope, colors stay in HyperCal.
+  assert.deepEqual(await run("calendars", "color", calendarId, "#FFB7CE"), {
+    id: calendarId,
+    color: "#ffb7ce",
+    synced: false,
+  });
+  assert.equal((await run("calendars"))[0].color, "#ffb7ce");
+  assert.equal(calendarPatch, undefined);
+  assert.equal(
+    (await run("calendars", "color", calendarId, "reset")).color,
+    "#5750d9",
+  );
+  await assert.rejects(
+    run("calendars", "color", "missing", "#000000"),
+    /HTTP 404/,
+  );
+  const { getAccount } = await import("../server/store.mjs");
+  getAccount("alice").tokens.scope =
+    "openid https://www.googleapis.com/auth/calendar.calendarlist";
+  assert.equal(
+    (await run("calendars", "color", calendarId, "#123456")).synced,
+    true,
+  );
+  assert.deepEqual(calendarPatch, {
+    backgroundColor: "#123456",
+    foregroundColor: "#ffffff",
+  });
 
   const created = await run(
     "events",

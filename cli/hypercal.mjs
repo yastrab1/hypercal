@@ -6,6 +6,7 @@ import { connect } from "./client.mjs";
 const help = `Usage: hypercal COMMAND [options]
 
   login | logout | calendars
+  calendars color ID COLOR|reset
   events list [--from DATE] [--to DATE] [--calendar ID ...]
   events get ID [--calendar ID]
   events create --title TEXT --start DATE --end DATE [options]
@@ -15,6 +16,7 @@ const help = `Usage: hypercal COMMAND [options]
   views add --name TEXT --layout day|week|month|year [--calendar ID ...]
             [--include TEXT] [--exclude TEXT] [--hide-all-day] [--default]
   views default LAYOUT VIEW_ID|builtin
+  views order VIEW_ID ...
   settings get
   settings set --notification calendar|none|MINUTES
 
@@ -23,6 +25,10 @@ Event options: --calendar ID, --title TEXT, --start DATE, --end DATE,
 Dates: YYYY-MM-DD (all-day, exclusive end) or ISO with Z or UTC offset.
   List defaults to the next 7 days. Date-only list bounds are midnight UTC.
   Events and new views default to your primary calendar.
+Colors are #rrggbb. Google calendar colors change in Google Calendar when
+  the account granted calendar list access (reconnect Google to grant it);
+  otherwise they change in HyperCal only, and "reset" restores Google's color.
+Views order lists every view ID from views list in the new order.
 Set HYPERCAL_URL to the server base URL (default http://127.0.0.1:3001).
 Results are JSON. Sign-in instructions and errors go to stderr.`;
 
@@ -42,6 +48,7 @@ const commands = {
   login: {},
   logout: {},
   calendars: {},
+  "calendars color": {},
   "events list": { calendar: calendars, from: string, to: string },
   "events get": { calendar: string },
   "events create": { calendar: string, ...fields },
@@ -58,15 +65,18 @@ const commands = {
     default: flag,
   },
   "views default": {},
+  "views order": {},
   "settings get": {},
   "settings set": { notification: string },
 };
 
 function parse(args) {
   const group = args.shift();
-  const command = ["events", "views", "settings"].includes(group)
-    ? group + " " + args.shift()
-    : group;
+  const command =
+    ["events", "views", "settings"].includes(group) ||
+    (group === "calendars" && args[0] && !args[0].startsWith("-"))
+      ? group + " " + args.shift()
+      : group;
   if (!Object.hasOwn(commands, command))
     throw new Error("Unknown command. Run hypercal --help.");
   const { values, positionals } = parseArgs({
@@ -75,11 +85,13 @@ function parse(args) {
     allowPositionals: true,
   });
   const count =
-    command === "views default"
+    command === "views default" || command === "calendars color"
       ? 2
-      : ["events get", "events update", "events delete"].includes(command)
-        ? 1
-        : 0;
+      : command === "views order"
+        ? Math.max(1, positionals.length)
+        : ["events get", "events update", "events delete"].includes(command)
+          ? 1
+          : 0;
   if (
     positionals.length !== count ||
     positionals.some((p) => !p || p === "." || p === "..")
@@ -99,6 +111,12 @@ function parse(args) {
     throw new Error("Provide at least one event field to update.");
   if (command === "views add" && (!values.name || !values.layout))
     throw new Error("Adding a view requires --name and --layout.");
+  if (
+    command === "calendars color" &&
+    positionals[1] !== "reset" &&
+    !/^#[\da-f]{6}$/i.test(positionals[1])
+  )
+    throw new Error("Choose a color as #rrggbb, or reset.");
   if (command === "settings set" && !values.notification)
     throw new Error("Provide --notification calendar, none or minutes.");
   return { command, values, positionals };
@@ -116,7 +134,8 @@ function bound(value) {
   return isDate(value) ? value + "T00:00:00Z" : value;
 }
 
-async function run({ command, values: v, positionals: [id, viewId] }) {
+async function run({ command, values: v, positionals }) {
+  const [id, viewId] = positionals;
   const { request, session } = await connect(command);
   switch (command) {
     case "login":
@@ -131,8 +150,14 @@ async function run({ command, values: v, positionals: [id, viewId] }) {
       return request("preferences", "PATCH", {
         notificationDefault: v.notification,
       });
+    case "calendars color":
+      return request("calendars/" + encodeURIComponent(id), "PATCH", {
+        color: viewId === "reset" ? null : viewId,
+      });
     case "views list":
       return request("views");
+    case "views order":
+      return request("views/order", "PUT", { ids: positionals });
     case "views default":
       return request("view-defaults/" + encodeURIComponent(id), "PATCH", {
         viewId: viewId === "builtin" ? null : viewId,
