@@ -309,8 +309,24 @@ svg {
 .view-item:focus-within kbd {
   visibility: hidden;
 }
-/* Views reorder by dragging (long-press on touch). */
-.view-sortable .view-item {
+/* Views reorder by dragging (long-press on touch). Navigation text is not
+   selectable on touch screens, so a long press starts a drag instead. */
+.view-sortable,
+.view-sortable * {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+@media (hover: none) {
+  .sidebar,
+  .sidebar :not(input, textarea, select) {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+.native .sidebar,
+.native .sidebar :not(input, textarea, select) {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;

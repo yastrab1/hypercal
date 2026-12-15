@@ -52,6 +52,7 @@ export function useSortable(
         order: latest.current.keys,
       };
       if (pending.touch) navigator.vibrate?.(10);
+      window.getSelection()?.removeAllRanges();
       document.documentElement.dataset.sorting = "true";
       setDrag({ key: active.key, order: active.order, offset: 0 });
     };
@@ -139,7 +140,12 @@ export function useSortable(
     const touchMove = (e: TouchEvent) => {
       if (active && e.cancelable) e.preventDefault();
     };
+    // A long press would otherwise start text selection or the callout menu,
+    // which steals the touch from the drag.
     const contextMenu = (e: Event) => {
+      if (pending || active) e.preventDefault();
+    };
+    const selectStart = (e: Event) => {
       if (pending || active) e.preventDefault();
     };
     const key = (e: KeyboardEvent) => {
@@ -153,7 +159,8 @@ export function useSortable(
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
     root.addEventListener("touchmove", touchMove, { passive: false });
-    root.addEventListener("contextmenu", contextMenu);
+    window.addEventListener("contextmenu", contextMenu, true);
+    document.addEventListener("selectstart", selectStart, true);
     window.addEventListener("keydown", key, true);
     return () => {
       reset();
@@ -162,7 +169,8 @@ export function useSortable(
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
       root.removeEventListener("touchmove", touchMove);
-      root.removeEventListener("contextmenu", contextMenu);
+      window.removeEventListener("contextmenu", contextMenu, true);
+      document.removeEventListener("selectstart", selectStart, true);
       window.removeEventListener("keydown", key, true);
     };
   }, [root]);
