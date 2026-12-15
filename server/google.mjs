@@ -27,7 +27,7 @@ export const scopes = [
   "email",
   "https://www.googleapis.com/auth/calendar.events",
   "https://www.googleapis.com/auth/calendar.calendars",
-  "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+  "https://www.googleapis.com/auth/calendar.calendarlist",
 ];
 export function oauth() {
   return new OAuth2Client(

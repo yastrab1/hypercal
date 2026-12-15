@@ -13,6 +13,7 @@ Google Calendar remains the source of truth. HyperCal writes event changes direc
 
 - Day, week, month and year layouts, connected multi-day event bars, and expandable event lists for busy days.
 - Event detail popups with inline deletion confirmation and copying to another writable calendar, with a separate editor for changes. Copies leave the source unchanged and copy only the selected occurrence, without inviting guests. Create, edit and delete events, set locations, descriptions, notifications, custom event colors and repeating events. The default swatches match the supplied Google Calendar palette. Notifications support a custom amount in minutes, hours or days, with an account default in Settings for new events. Custom colors keep their exact hex value in private Google event metadata; Google Calendar uses the nearest supported event color.
+- Change a calendar's color from the dot beside it in the sidebar, and reorder custom views with the arrows that appear beside them. Colors are saved to Google Calendar when the account has granted calendar list access (Settings → Reconnect Google); otherwise they apply in HyperCal only. Imported and subscribed calendars keep their color in HyperCal.
 - Saved views that filter calendars and event text. Built-in and custom views share one sidebar list. Replace each layout’s default with your own filtered view on the web; those choices also apply on Android. Clicking a date opens the default day view.
 - Light, dark and system themes. Compact mobile calendar, animated swipe navigation, a week grid that fits the screen width, and a swipeable drawer containing your account and views. Android hides the status bar and keeps system navigation available, with no sync footer.
 - Command palette and keyboard shortcuts. Arrow keys move by the displayed period; shortcuts pause while typing.
@@ -115,6 +116,8 @@ Get, update and delete require a server with `GET /api/events/:id`. Edits and de
 hypercal views add --name "Projects" --layout week --include "Project,sync" --default
 hypercal views list
 hypercal views default week builtin
+hypercal views order VIEW_ID_1 VIEW_ID_2 VIEW_ID_3   # every ID from views list
+hypercal calendars color CALENDAR_ID '#ffb7ce'       # or reset
 hypercal settings get
 hypercal settings set --notification 15
 ```
@@ -157,7 +160,7 @@ Set `APP_URL` to the resulting HTTPS URL, register its `/auth/google/callback` w
 5. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the private server `.env`, then restart the server. Alternatively, set `GOOGLE_CREDENTIALS_FILE` to the path of your downloaded client JSON outside the repository.
 6. Use **Connect Google** in HyperCal and review Google's consent screen.
 
-Scopes: `openid`, `email`, `calendar.events`, `calendar.calendars`, and `calendar.calendarlist.readonly`. Test-mode grants may expire according to Google's policies. Tokens and server sessions are stored under the ignored `.data/` directory with private filesystem permissions. Back that directory up securely. Never commit `.env`, credential files, tokens or cached personal calendar data.
+Scopes: `openid`, `email`, `calendar.events`, `calendar.calendars`, and `calendar.calendarlist` (needed to save calendar colors to Google; accounts connected before this change keep HyperCal-only colors until they reconnect). Test-mode grants may expire according to Google's policies. Tokens and server sessions are stored under the ignored `.data/` directory with private filesystem permissions. Back that directory up securely. Never commit `.env`, credential files, tokens or cached personal calendar data.
 
 ## Self-host
 

@@ -309,6 +309,33 @@ svg {
 .view-item:focus-within kbd {
   visibility: hidden;
 }
+.view-item:has(.view-order) .view-link {
+  padding-right: 52px;
+}
+.view-order {
+  display: none;
+  position: absolute;
+  right: 30px;
+  flex-direction: column;
+}
+.view-order button {
+  display: flex;
+  padding: 0 3px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+.view-order button:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--soft);
+}
+.view-order button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.view-item:hover .view-order,
+.view-item:focus-within .view-order {
+  display: flex;
+}
 .view-link.active,
 .view-item.active {
   color: var(--accent);
@@ -343,6 +370,34 @@ svg {
 }
 .calendar-toggle svg {
   color: var(--muted);
+}
+.calendar-toggle input.calendar-color {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  overflow: hidden;
+  opacity: 0.85;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.calendar-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.calendar-color::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+.calendar-color::-moz-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+.calendar-toggle input.calendar-color:hover,
+.calendar-toggle input.calendar-color:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--soft);
 }
 .subtle-link {
   display: flex;
@@ -5034,6 +5089,16 @@ button.tag-track {
   .view-item kbd {
     display: none;
   }
+  .view-order {
+    display: flex;
+    right: 46px;
+  }
+  .view-order button {
+    padding: 2px 8px;
+  }
+  .view-item:has(.view-order) .view-link {
+    padding-right: 92px;
+  }
   .plugin-panel {
     padding: 20px 16px;
   }
@@ -5052,6 +5117,16 @@ button.tag-track {
 }
 .native .view-item .view-link {
   padding-right: 52px;
+}
+.native .view-order {
+  display: flex;
+  right: 46px;
+}
+.native .view-order button {
+  padding: 2px 8px;
+}
+.native .view-item:has(.view-order) .view-link {
+  padding-right: 92px;
 }
 .plugin-subject-picker {
   border: 0;

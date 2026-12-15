@@ -39,6 +39,8 @@ import {
   removeItem,
   saveViewDefinition,
   setLayoutDefault,
+  reorderViews,
+  setCalendarColor,
   includeNewCalendars,
   discoverCalendars,
 } from "./store.mjs";
@@ -660,7 +662,10 @@ app.get("/api/calendars", auth, async (req, res) => {
       .map((c) => ({
         id: c.id,
         name: c.summaryOverride || c.summary,
-        color: c.backgroundColor || "#5750d9",
+        color:
+          getAccount(req.session.accountId).calendarColors?.[c.id] ||
+          c.backgroundColor ||
+          "#5750d9",
         readOnly: !["owner", "writer"].includes(c.accessRole),
         primary: !!c.primary,
         owned: c.accessRole === "owner",
@@ -677,6 +682,60 @@ app.get("/api/calendars", auth, async (req, res) => {
       ),
   );
 });
+const colorSchema = z.string().regex(/^#[\da-f]{6}$/i);
+app.patch("/api/calendars/:id", auth, async (req, res) => {
+  const { color } = z.object({ color: colorSchema.nullable() }).parse(req.body);
+  const id = req.params.id;
+  const value = color?.toLowerCase() ?? null;
+  const account = getAccount(req.session.accountId);
+  let google;
+  if (!account.subscriptions.some((s) => s.id === id)) {
+    google = (
+      await allPages(
+        req.session.accountId,
+        "users/me/calendarList?maxResults=250",
+      )
+    ).find((c) => c.id === id && c.accessRole !== "freeBusyReader");
+    if (!google) return res.status(404).json({ error: "Calendar not found." });
+  } else if (!value)
+    return res
+      .status(400)
+      .json({ error: "Choose a color for an imported calendar." });
+  // With the calendarList write scope, save the color in Google itself so it
+  // also changes in Google Calendar; otherwise keep a HyperCal-only override.
+  if (google && value && canWriteCalendarList(account)) {
+    try {
+      await googleRequest(
+        req.session.accountId,
+        `users/me/calendarList/${encodeURIComponent(id)}?colorRgbFormat=true`,
+        {
+          method: "PATCH",
+          body: { backgroundColor: value, foregroundColor: textOn(value) },
+        },
+      );
+      setCalendarColor(req.session.accountId, id, null);
+      return res.json({ id, color: value, synced: true });
+    } catch (error) {
+      if ((error.response?.status ?? error.status) !== 403) throw error;
+    }
+  }
+  setCalendarColor(req.session.accountId, id, value);
+  // Return the color now in effect, so a reset shows Google's color again.
+  res.json({
+    id,
+    color: value || google.backgroundColor || "#5750d9",
+    synced: !google,
+  });
+});
+function canWriteCalendarList(account) {
+  return (account.tokens?.scope || "")
+    .split(/\s+/)
+    .includes("https://www.googleapis.com/auth/calendar.calendarlist");
+}
+function textOn(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#000000" : "#ffffff";
+}
 const rangeSchema = z
   .object({
     from: z.iso.datetime({ offset: true }),
@@ -1059,6 +1118,17 @@ app.post("/api/views", auth, (req, res) =>
     }),
   ),
 );
+app.put("/api/views/order", auth, (req, res) => {
+  const { ids } = z
+    .object({ ids: z.array(z.string().min(1).max(200)).max(500) })
+    .parse(req.body);
+  const views = reorderViews(req.session.accountId, ids);
+  if (!views)
+    return res
+      .status(409)
+      .json({ error: "Views changed elsewhere. Reload and try again." });
+  res.json(views);
+});
 app.patch("/api/views/:id", auth, (req, res) => {
   const v = saveViewDefinition(
     req.session.accountId,
