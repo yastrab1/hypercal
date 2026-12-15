@@ -16,7 +16,7 @@ const help = `Usage: hypercal COMMAND [options]
   views add --name TEXT --layout day|week|month|year [--calendar ID ...]
             [--include TEXT] [--exclude TEXT] [--hide-all-day] [--default]
   views default LAYOUT VIEW_ID|builtin
-  views order VIEW_ID ...
+  views order ITEM ...
   settings get
   settings set --notification calendar|none|MINUTES
 
@@ -28,7 +28,8 @@ Dates: YYYY-MM-DD (all-day, exclusive end) or ISO with Z or UTC offset.
 Colors are #rrggbb. Google calendar colors change in Google Calendar when
   the account granted calendar list access (reconnect Google to grant it);
   otherwise they change in HyperCal only, and "reset" restores Google's color.
-Views order lists every view ID from views list in the new order.
+Views order sets the sidebar order. Items are day, week, month, year,
+  view IDs from views list, or shared:ID; unlisted items keep their place.
 Set HYPERCAL_URL to the server base URL (default http://127.0.0.1:3001).
 Results are JSON. Sign-in instructions and errors go to stderr.`;
 
@@ -157,7 +158,15 @@ async function run({ command, values: v, positionals }) {
     case "views list":
       return request("views");
     case "views order":
-      return request("views/order", "PUT", { ids: positionals });
+      return request("sidebar-order", "PUT", {
+        order: positionals.map((item) =>
+          ["day", "week", "month", "year"].includes(item)
+            ? "layout:" + item
+            : item.startsWith("shared:")
+              ? item
+              : "view:" + item,
+        ),
+      });
     case "views default":
       return request("view-defaults/" + encodeURIComponent(id), "PATCH", {
         viewId: viewId === "builtin" ? null : viewId,

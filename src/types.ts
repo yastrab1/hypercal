@@ -63,6 +63,7 @@ export interface SavedView {
 }
 export interface Session {
   notificationDefault?: string;
+  sidebarOrder?: string[];
   connected: boolean;
   configured: boolean;
   user: { id: string; email: string } | null;
