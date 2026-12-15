@@ -309,33 +309,26 @@ svg {
 .view-item:focus-within kbd {
   visibility: hidden;
 }
-.view-item:has(.view-order) .view-link {
-  padding-right: 52px;
+/* Views reorder by dragging (long-press on touch). */
+.view-sortable .view-item {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
-.view-order {
-  display: none;
-  position: absolute;
-  right: 30px;
-  flex-direction: column;
+[data-sorting] .view-sortable {
+  cursor: grabbing;
 }
-.view-order button {
-  display: flex;
-  padding: 0 3px;
-  border-radius: 4px;
-  color: var(--muted);
+[data-sorting] .view-sortable .view-item {
+  pointer-events: none;
 }
-.view-order button:hover:not(:disabled) {
-  color: var(--text);
-  background: var(--soft);
+.view-sortable .view-item.dragging {
+  position: relative;
+  z-index: 2;
+  background: var(--raised, var(--paper));
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+  transition: none;
 }
-.view-order button:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-.view-item:hover .view-order,
-.view-item:focus-within .view-order {
-  display: flex;
-}
+
 .view-link.active,
 .view-item.active {
   color: var(--accent);
@@ -5089,16 +5082,6 @@ button.tag-track {
   .view-item kbd {
     display: none;
   }
-  .view-order {
-    display: flex;
-    right: 46px;
-  }
-  .view-order button {
-    padding: 2px 8px;
-  }
-  .view-item:has(.view-order) .view-link {
-    padding-right: 92px;
-  }
   .plugin-panel {
     padding: 20px 16px;
   }
@@ -5117,16 +5100,6 @@ button.tag-track {
 }
 .native .view-item .view-link {
   padding-right: 52px;
-}
-.native .view-order {
-  display: flex;
-  right: 46px;
-}
-.native .view-order button {
-  padding: 2px 8px;
-}
-.native .view-item:has(.view-order) .view-link {
-  padding-right: 92px;
 }
 .plugin-subject-picker {
   border: 0;

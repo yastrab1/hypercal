@@ -6,6 +6,8 @@ import { parseQuickDate } from "./quick-entry.mjs";
 import { continuousFor } from "./scroll-options.mjs";
 import { ScrollOptions } from "./ScrollOptions";
 import { useEventStream } from "./useEventStream";
+import { useSortable } from "./useSortable";
+import { moveKey, orderSidebar } from "./sidebar-order.mjs";
 import {
   mergeEventChunk,
   prefetchWindow,
@@ -50,7 +52,6 @@ import {
   Puzzle,
   Users,
   ChevronDown,
-  ChevronUp,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -234,6 +235,17 @@ export default function App() {
         ),
     );
   }, [session?.user?.id, session?.notificationDefault]);
+  const [sidebarOrder, setSidebarOrder] = useState<string[]>([]);
+  const [sortRoot, setSortRoot] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    setSidebarOrder(
+      session?.sidebarOrder ??
+        stored<string[]>(
+          `hypercal.sidebarOrder.${session?.user?.id || "demo"}`,
+          [],
+        ),
+    );
+  }, [session?.user?.id, session?.sidebarOrder]);
   const [bootError, setBootError] = useState("");
   const [calendars, setCalendars] = useState<Calendar[]>(
     cachedStart?.calendars ||
@@ -1204,7 +1216,7 @@ export default function App() {
       else if (key === "?") setPanel("shortcuts");
       else if (key === "g") setPanel("goto");
       else {
-        const v = views[Number(key) - 1];
+        const v = numberedViews[Number(key) - 1];
         if (v) chooseView(v);
       }
     };
@@ -1448,28 +1460,27 @@ export default function App() {
     if (activeView === v.id) setActiveView(null);
     close();
   }
-  // Move a custom view one place up or down among the sidebar's custom views.
-  async function moveView(v: SavedView, step: -1 | 1) {
-    const custom = views.filter((x) => !x.isDefault);
-    const target = custom[custom.indexOf(v) + step];
-    if (!target) return;
-    const from = views.indexOf(v),
-      to = views.indexOf(target);
-    const next = [...views];
-    [next[from], next[to]] = [next[to], next[from]];
-    const previous = views;
-    setViews(next);
+  async function saveSidebarOrder(order: string[]) {
+    const previous = sidebarOrder;
+    setSidebarOrder(order);
+    const remember = (o: string[]) =>
+      localStorage.setItem(
+        `hypercal.sidebarOrder.${session?.user?.id || "demo"}`,
+        JSON.stringify(o),
+      );
+    remember(order);
     if (!live) return;
     try {
-      if (!canWrite) throw new Error("Connect and sync before reordering views.");
-      setViews(
-        await api<SavedView[]>("/views/order", {
-          method: "PUT",
-          body: JSON.stringify({ ids: next.map((x) => x.id) }),
-        }),
-      );
+      if (!canWrite)
+        throw new Error("Connect and sync before reordering views.");
+      await api("/sidebar-order", {
+        method: "PUT",
+        body: JSON.stringify({ order }),
+      });
+      setSession((s) => (s ? { ...s, sidebarOrder: order } : s));
     } catch (e) {
-      setViews(previous);
+      setSidebarOrder(previous);
+      remember(previous);
       setError((e as Error).message);
     }
   }
@@ -1613,6 +1624,31 @@ export default function App() {
       action: () => setPanel("shortcuts"),
     },
   ];
+  const sidebarKeys = orderSidebar(
+    [
+      ...layouts.map((l) => `layout:${l}`),
+      ...views.filter((v) => !v.isDefault).map((v) => `view:${v.id}`),
+      ...sharedViews.map((v) => `shared:${v.id}`),
+    ],
+    sidebarOrder,
+  );
+  const sortDrag = useSortable(sortRoot, sidebarKeys, saveSidebarOrder);
+  const shownSidebarKeys = sortDrag?.order ?? sidebarKeys;
+  // Number keys 1-9 open custom views in their sidebar order.
+  const numberedViews = sidebarKeys
+    .filter((k) => k.startsWith("view:"))
+    .map((k) => views.find((v) => `view:${v.id}` === k)!);
+  function nudgeSidebarItem(
+    e: { altKey: boolean; key: string; preventDefault(): void },
+    key: string,
+  ) {
+    if (!e.altKey || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    const from = sidebarKeys.indexOf(key);
+    const to = from + (e.key === "ArrowUp" ? -1 : 1);
+    if (to >= 0 && to < sidebarKeys.length)
+      void saveSidebarOrder(moveKey(sidebarKeys, from, to));
+  }
   if (sharedRoute)
     return (
       <SharedSpace
@@ -1756,82 +1792,107 @@ export default function App() {
               <Plus size={16} />
             </button>
           </div>
-          {layouts.map((l) => {
-            const replacement = getDefaultView(views, l);
-            const Icon = layoutIcons[l];
-            const selected =
-              layout === l && activeView === (replacement?.id || null);
-            return (
-              <div className={`view-item ${selected ? "active" : ""}`} key={l}>
-                <button
-                  className="view-link"
-                  onClick={() => {
-                    if (replacement) chooseView(replacement);
-                    else {
-                      changeLayout(l);
+          <div className="view-sortable" ref={setSortRoot}>
+            {shownSidebarKeys.map((key) => {
+              const dragging = sortDrag?.key === key;
+              const itemProps = {
+                "data-sort-key": key,
+                onKeyDown: (e: {
+                  altKey: boolean;
+                  key: string;
+                  preventDefault(): void;
+                }) => nudgeSidebarItem(e, key),
+                style: dragging
+                  ? { transform: `translateY(${sortDrag.offset}px)` }
+                  : undefined,
+              };
+              const state = dragging ? " dragging" : "";
+              if (key.startsWith("layout:")) {
+                const l = key.slice(7) as Layout;
+                const replacement = getDefaultView(views, l);
+                const Icon = layoutIcons[l];
+                const selected =
+                  layout === l && activeView === (replacement?.id || null);
+                return (
+                  <div
+                    key={key}
+                    {...itemProps}
+                    className={`view-item ${selected ? "active" : ""}${state}`}
+                  >
+                    <button
+                      className="view-link"
+                      onClick={() => {
+                        if (replacement) chooseView(replacement);
+                        else {
+                          changeLayout(l);
+                          setSidebar(false);
+                        }
+                      }}
+                    >
+                      <Icon size={18} />
+                      <span>{replacement?.name || labels[l]}</span>
+                      {replacement && (
+                        <small className="view-layout-label">{labels[l]}</small>
+                      )}
+                    </button>
+                    <button
+                      className="view-edit"
+                      aria-label={`Customize ${labels[l]} view`}
+                      onClick={() => customizeLayout(l)}
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  </div>
+                );
+              }
+              if (key.startsWith("view:")) {
+                const v = views.find((x) => `view:${x.id}` === key);
+                if (!v) return null;
+                const n = numberedViews.indexOf(v);
+                return (
+                  <div
+                    key={key}
+                    {...itemProps}
+                    className={`view-item ${activeView === v.id ? "active" : ""}${state}`}
+                  >
+                    <button className="view-link" onClick={() => chooseView(v)}>
+                      <SlidersHorizontal size={16} />
+                      <span>{v.name}</span>
+                      <kbd>{n >= 0 && n < 9 ? n + 1 : ""}</kbd>
+                    </button>
+                    <button
+                      className="view-edit"
+                      aria-label={`Edit ${v.name}`}
+                      onClick={() => {
+                        setEditingView(v);
+                        setSidebar(false);
+                        setPanel("view");
+                      }}
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  </div>
+                );
+              }
+              const v = sharedViews.find((x) => `shared:${x.id}` === key);
+              if (!v) return null;
+              return (
+                <div key={key} {...itemProps} className={`view-item${state}`}>
+                  <button
+                    className="view-link"
+                    onClick={() => {
+                      setSharedRoute({ kind: "view", id: v.id });
                       setSidebar(false);
-                    }
-                  }}
-                >
-                  <Icon size={18} />
-                  <span>{replacement?.name || labels[l]}</span>
-                  {replacement && (
-                    <small className="view-layout-label">{labels[l]}</small>
-                  )}
-                </button>
-                <button
-                  className="view-edit"
-                  aria-label={`Customize ${labels[l]} view`}
-                  onClick={() => customizeLayout(l)}
-                >
-                  <Pencil size={13} />
-                </button>
-              </div>
-            );
-          })}
-          {views
-            .filter((v) => !v.isDefault)
-            .map((v, i, list) => (
-              <div
-                className={`view-item ${activeView === v.id ? "active" : ""}`}
-                key={v.id}
-              >
-                <button className="view-link" onClick={() => chooseView(v)}>
-                  <SlidersHorizontal size={16} />
-                  <span>{v.name}</span>
-                  <kbd>{views.indexOf(v) < 9 ? views.indexOf(v) + 1 : ""}</kbd>
-                </button>
-                <span className="view-order">
-                  <button
-                    aria-label={`Move ${v.name} up`}
-                    title="Move up"
-                    disabled={i === 0}
-                    onClick={() => moveView(v, -1)}
+                    }}
                   >
-                    <ChevronUp size={12} />
+                    <Users size={17} />
+                    <span>{v.name}</span>
+                    <small className="view-layout-label">Shared</small>
                   </button>
-                  <button
-                    aria-label={`Move ${v.name} down`}
-                    title="Move down"
-                    disabled={i === list.length - 1}
-                    onClick={() => moveView(v, 1)}
-                  >
-                    <ChevronDown size={12} />
-                  </button>
-                </span>
-                <button
-                  className="view-edit"
-                  aria-label={`Edit ${v.name}`}
-                  onClick={() => {
-                    setEditingView(v);
-                    setSidebar(false);
-                    setPanel("view");
-                  }}
-                >
-                  <Pencil size={13} />
-                </button>
-              </div>
-            ))}
+                </div>
+              );
+            })}
+          </div>
           <button
             className="view-link"
             onClick={() => {
@@ -1842,20 +1903,6 @@ export default function App() {
             <Puzzle size={17} />
             <span>Plugins</span>
           </button>
-          {sharedViews.map((v) => (
-            <button
-              key={v.id}
-              className="view-link"
-              onClick={() => {
-                setSharedRoute({ kind: "view", id: v.id });
-                setSidebar(false);
-              }}
-            >
-              <Users size={17} />
-              <span>{v.name}</span>
-              <small className="view-layout-label">Shared</small>
-            </button>
-          ))}
           <button
             className="view-link"
             onClick={() => {

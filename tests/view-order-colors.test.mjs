@@ -4,29 +4,16 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-test("views reorder only as a complete permutation; colors override per calendar", async () => {
+test("calendar colors: subscriptions keep a color, Google overrides reset", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hypercal-order-"));
   process.env.DATA_DIR = dir;
-  const { upsertAccount, getAccount, reorderViews, setCalendarColor } =
+  const { upsertAccount, getAccount, setCalendarColor } =
     await import("../server/store.mjs");
   try {
     upsertAccount("alice", {
-      views: [{ id: "a" }, { id: "b" }, { id: "c" }],
+      views: [],
       subscriptions: [{ id: "feed", color: "#0b8043" }],
     });
-    const ids = () => getAccount("alice").views.map((v) => v.id);
-    assert.deepEqual(
-      reorderViews("alice", ["c", "a", "b"]).map((v) => v.id),
-      ["c", "a", "b"],
-    );
-    for (const stale of [
-      ["c", "a"],
-      ["c", "a", "a"],
-      ["c", "a", "x"],
-    ])
-      assert.equal(reorderViews("alice", stale), null);
-    assert.deepEqual(ids(), ["c", "a", "b"]);
-
     assert.equal(setCalendarColor("alice", "feed", "#ffb7ce"), true);
     assert.equal(getAccount("alice").subscriptions[0].color, "#ffb7ce");
     assert.equal(setCalendarColor("alice", "feed", null), false);

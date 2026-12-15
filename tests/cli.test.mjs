@@ -175,13 +175,13 @@ test("CLI signs in, manages Google events and HyperCal settings over prefixed HT
   assert.equal(view.isDefault, true);
   await run("views", "default", "week", "builtin");
   assert.equal((await run("views", "list"))[0].isDefault, false);
-  await run("views", "add", "--name", "Later", "--layout", "day");
-  const order = (await run("views", "list")).map((v) => v.id).reverse();
-  assert.deepEqual(
-    (await run("views", "order", ...order)).map((v) => v.id),
-    order,
-  );
-  await assert.rejects(run("views", "order", order[0]), /HTTP 409/);
+  const order = await run("views", "order", "month", view.id, "day");
+  assert.deepEqual(order, {
+    order: ["layout:month", "view:" + view.id, "layout:day"],
+  });
+  const { getAccount } = await import("../server/store.mjs");
+  assert.deepEqual(getAccount("alice").preferences.sidebarOrder, order.order);
+  await assert.rejects(run("views", "order", "day", "day"), /HTTP 400/);
 
   // Without Google's calendar list write scope, colors stay in HyperCal.
   assert.deepEqual(await run("calendars", "color", calendarId, "#FFB7CE"), {
@@ -199,7 +199,6 @@ test("CLI signs in, manages Google events and HyperCal settings over prefixed HT
     run("calendars", "color", "missing", "#000000"),
     /HTTP 404/,
   );
-  const { getAccount } = await import("../server/store.mjs");
   getAccount("alice").tokens.scope =
     "openid https://www.googleapis.com/auth/calendar.calendarlist";
   assert.equal(

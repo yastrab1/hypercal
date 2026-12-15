@@ -39,12 +39,12 @@ import {
   removeItem,
   saveViewDefinition,
   setLayoutDefault,
-  reorderViews,
   setCalendarColor,
   includeNewCalendars,
   discoverCalendars,
 } from "./store.mjs";
 import { fetchCalendar, parseFeed } from "./feeds.mjs";
+import { sidebarKeyPattern } from "../src/sidebar-order.mjs";
 import { copiedEventBody } from "./copy-event.mjs";
 import {
   configured,
@@ -171,6 +171,7 @@ app.get("/api/session", (req, res) => {
     notificationDefault: a
       ? a.preferences?.notificationDefault || "calendar"
       : undefined,
+    sidebarOrder: a ? a.preferences?.sidebarOrder || [] : undefined,
     user: a ? { id: req.session.accountId, email: a.email } : null,
     csrf: req.session.csrf,
     appUrl,
@@ -1118,16 +1119,20 @@ app.post("/api/views", auth, (req, res) =>
     }),
   ),
 );
-app.put("/api/views/order", auth, (req, res) => {
-  const { ids } = z
-    .object({ ids: z.array(z.string().min(1).max(200)).max(500) })
+app.put("/api/sidebar-order", auth, (req, res) => {
+  const { order } = z
+    .object({
+      order: z
+        .array(z.string().regex(sidebarKeyPattern))
+        .max(600)
+        .refine((o) => new Set(o).size === o.length, "Duplicate entries."),
+    })
     .parse(req.body);
-  const views = reorderViews(req.session.accountId, ids);
-  if (!views)
-    return res
-      .status(409)
-      .json({ error: "Views changed elsewhere. Reload and try again." });
-  res.json(views);
+  const account = getAccount(req.session.accountId);
+  upsertAccount(req.session.accountId, {
+    preferences: { ...account.preferences, sidebarOrder: order },
+  });
+  res.json({ order });
 });
 app.patch("/api/views/:id", auth, (req, res) => {
   const v = saveViewDefinition(

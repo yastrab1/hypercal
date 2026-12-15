@@ -74,6 +74,11 @@ export function useDrawerGesture(
     };
     const move = (e: PointerEvent) => {
       if (!gesture) return;
+      // A view being dragged in the sidebar owns this pointer.
+      if (!gesture.active && document.documentElement.dataset.sorting) {
+        gesture = null;
+        return;
+      }
       const dx = e.clientX - gesture.x,
         dy = e.clientY - gesture.y;
       if (!gesture.active) {
