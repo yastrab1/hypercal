@@ -1,11 +1,14 @@
 import { EditorPicker } from "./EditorPicker";
 import { eventInstant, zonedInput } from "./editor-time.mjs";
-import { SmartEventTitle } from "./SmartEventTitle";
+import { SmartEventTitle, type QuickChip } from "./SmartEventTitle";
 import {
-  maskPhrase,
-  parseQuickDate,
-  parseQuickTime,
-  withoutDatePhrase,
+  describeRepeat,
+  firstRepeatDay,
+  parseQuickEntry,
+  quickEntryTitle,
+  type QuickKind,
+  type RepeatEnd,
+  type RepeatUnit,
 } from "./quick-entry.mjs";
 import { cleanTags } from "./tags.mjs";
 import { NotificationPicker } from "./NotificationPicker";
@@ -32,10 +35,17 @@ import {
 } from "lucide-react";
 import type { Calendar, CalendarEvent, Tag } from "./types";
 import { eventDate } from "./Calendar";
+export interface RepeatOptions extends RepeatEnd {
+  every?: number;
+  unit?: RepeatUnit;
+  days?: string[];
+}
 export function EventEditor({
   event,
   tags,
   date,
+  endDate,
+  startAllDay = false,
   calendars,
   live,
   offline,
@@ -48,6 +58,9 @@ export function EventEditor({
   tags: Tag[];
   event: CalendarEvent | null;
   date: Date;
+  /** End of a range drawn on the calendar; one hour after `date` otherwise. */
+  endDate?: Date | null;
+  startAllDay?: boolean;
   calendars: Calendar[];
   live: boolean;
   offline: boolean;
@@ -56,26 +69,18 @@ export function EventEditor({
   onSave: (
     e: CalendarEvent,
     recurrence: string,
-    interval?: { every: number; unit: "day" | "month" | "year" },
+    options?: RepeatOptions,
   ) => Promise<void>;
   onDelete: (e: CalendarEvent) => void;
   onClose: () => void;
 }) {
   const [details, setDetails] = useState(!!event);
   const [title, setTitle] = useState(event?.title || "");
-  const [literalDate, setLiteralDate] = useState(false);
-  const [literalTime, setLiteralTime] = useState(false);
   const [today] = useState(() => new Date());
-  // Times are read first so "9.12 until 10.30" is not also taken as a date.
-  const quickTime = !event && !literalTime ? parseQuickTime(title) : null;
-  const quickDate =
-    !event && !literalDate
-      ? parseQuickDate(maskPhrase(title, quickTime), today)
-      : null;
   const [eventTags, setEventTags] = useState<string[]>(event?.tags || []);
 
   const [color, setColor] = useState(event?.color || "");
-  const [allDay, setAllDay] = useState(event?.allDay || false),
+  const [allDay, setAllDay] = useState(event?.allDay || startAllDay),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const defaultCalendarId = () =>
@@ -96,31 +101,90 @@ export function EventEditor({
     [reminderChanged, setReminderChanged] = useState(!event);
   const [repeat, setRepeat] = useState("none"),
     [every, setEvery] = useState("2"),
-    [unit, setUnit] = useState<"day" | "month" | "year">("day");
+    [unit, setUnit] = useState<RepeatUnit>("week"),
+    [repeatDays, setRepeatDays] = useState<string[]>([]),
+    [repeatEnd, setRepeatEnd] = useState<RepeatEnd>({});
   const form = useRef<HTMLFormElement>(null);
   const readOnly = !!event?.readOnly;
   const disabled = readOnly || offline || busy;
   const start = event ? eventDate(event.start) : date,
-    end = event ? eventDate(event.end) : new Date(+date + 3600000);
+    end = event ? eventDate(event.end) : endDate || new Date(+date + 3600000);
   const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [timezone, setTimezone] = useState(event?.timeZone || localZone);
   const startWall = zonedInput(start, timezone);
   const endWall = zonedInput(end, timezone);
-  const [startTime, setStartTime] = useState(startWall.slice(11));
-  const [endTime, setEndTime] = useState(endWall.slice(11));
+  const [startTime, setStartTime] = useState(
+    // Turning all-day off should offer working hours, not midnight to midnight.
+    event?.allDay || startAllDay ? "09:00" : startWall.slice(11),
+  );
+  const [endTime, setEndTime] = useState(
+    event?.allDay || startAllDay ? "10:00" : endWall.slice(11),
+  );
   const [startInput, setStartInput] = useState(
       event?.allDay ? event.start : startWall.slice(0, 10),
     ),
     [endInput, setEndInput] = useState(
       event?.allDay
         ? format(addDays(end, -1), "yyyy-MM-dd")
-        : endWall.slice(0, 10),
+        : startAllDay
+          ? format(addDays(end, -1), "yyyy-MM-dd")
+          : endWall.slice(0, 10),
     );
-  const effectiveStart = quickDate?.date || startInput;
-  const datedEnd = quickDate
+  // Everything the title says ("every mon 9-11 remind 10 min #school")
+  // overrides the fields below until the user edits a field directly.
+  const [literal, setLiteral] = useState<Partial<Record<QuickKind, boolean>>>(
+    {},
+  );
+  const entry = event
+    ? null
+    : parseQuickEntry(title, { now: today, start: startInput, literal });
+  const quickTime = entry?.time || null;
+  const quickDate = entry?.date || null;
+  const quickRepeat = entry?.repeat || null;
+  const quickDuration = entry?.duration || null;
+  const quickReminder = entry?.reminder || null;
+  const effectiveRepeat = !quickRepeat
+    ? repeat
+    : quickRepeat.every > 1
+      ? "custom"
+      : { day: "daily", week: "weekly", month: "monthly", year: "yearly" }[
+          quickRepeat.unit
+        ];
+  const effectiveEvery = quickRepeat ? String(quickRepeat.every) : every;
+  const effectiveUnit = quickRepeat?.unit || unit;
+  const effectiveDays = quickRepeat ? quickRepeat.days : repeatDays;
+  const effectiveRepeatEnd: RepeatEnd = quickRepeat
+    ? { until: entry?.repeatEnd?.until, count: entry?.repeatEnd?.count }
+    : repeatEnd;
+  const effectiveReminder = quickReminder
+    ? quickReminder.minutes === null
+      ? "none"
+      : String(quickReminder.minutes)
+    : reminder;
+  const effectiveTags = cleanTags([
+    ...eventTags,
+    ...(entry?.tags || []).map(
+      ({ name }) =>
+        tags.find((t) => t.name.toLowerCase() === name.toLowerCase())?.name ||
+        name,
+    ),
+  ]);
+  const effectiveStart = firstRepeatDay(
+    quickDate?.date || startInput,
+    quickRepeat?.days,
+  );
+  const datedEnd = quickDuration?.days
     ? format(
         addDays(
-          new Date(quickDate.date + "T12:00:00"),
+          new Date(effectiveStart + "T12:00:00"),
+          quickDuration.days - 1,
+        ),
+        "yyyy-MM-dd",
+      )
+    : effectiveStart !== startInput
+    ? format(
+        addDays(
+          new Date(effectiveStart + "T12:00:00"),
           Math.max(
             0,
             differenceInCalendarDays(
@@ -148,18 +212,20 @@ export function EventEditor({
       minutesOf(endTime) -
       minutesOf(startTime) || 60,
   );
-  const timed = !!quickTime && !quickTime.allDay;
-  const effectiveAllDay = quickTime ? !!quickTime.allDay : allDay;
-  const effectiveStartTime = (timed && quickTime.start) || startTime;
+  const timed = (!!quickTime && !quickTime.allDay) || !!quickDuration?.minutes;
+  const effectiveAllDay = timed
+    ? false
+    : !!quickTime?.allDay || !!quickDuration?.days || allDay;
+  const effectiveStartTime = quickTime?.start || startTime;
   const quickEndMinutes = !timed
     ? null
-    : quickTime.end
+    : quickTime?.end
       ? minutesOf(quickTime.end) +
         (quickTime.endNextDay ||
         (!quickTime.start && minutesOf(quickTime.end) <= minutesOf(startTime))
           ? 1440
           : 0)
-      : minutesOf(effectiveStartTime) + duration;
+      : minutesOf(effectiveStartTime) + (quickDuration?.minutes || duration);
   const effectiveEndTime =
     quickEndMinutes === null ? endTime : timeText(quickEndMinutes);
   const effectiveEnd =
@@ -175,14 +241,82 @@ export function EventEditor({
           "yyyy-MM-dd",
         );
   const commitQuickDate = () => {
-    if (!quickDate && !quickTime) return;
-    setTitle(withoutDatePhrase(title, quickDate, quickTime));
+    if (!entry || quickEntryTitle(title, entry) === title.trim()) {
+      if (!quickRepeat) return;
+    }
+    // A kept adverb ("Weekly review") would be read again and override edits.
+    if (quickRepeat?.keep) setLiteral((l) => ({ ...l, repeat: true }));
+    if (entry) setTitle(quickEntryTitle(title, entry));
+    setEventTags(effectiveTags);
+    if (quickReminder) {
+      setReminder(effectiveReminder);
+      setReminderChanged(true);
+    }
+    setRepeat(effectiveRepeat);
+    setEvery(effectiveEvery);
+    setUnit(effectiveUnit);
+    setRepeatDays(effectiveDays);
+    setRepeatEnd(effectiveRepeatEnd);
     setStartInput(effectiveStart);
     setEndInput(effectiveEnd);
     setAllDay(effectiveAllDay);
     setStartTime(effectiveStartTime);
     setEndTime(effectiveEndTime);
   };
+  const repeatText =
+    effectiveRepeat === "none"
+      ? ""
+      : describeRepeat({
+          every: effectiveRepeat === "custom" ? Number(effectiveEvery) || 1 : 1,
+          unit:
+            effectiveRepeat === "custom"
+              ? effectiveUnit
+              : ({ daily: "day", weekly: "week", monthly: "month", yearly: "year" }[
+                  effectiveRepeat
+                ] as RepeatUnit),
+          days: effectiveDays,
+          ...effectiveRepeatEnd,
+        });
+  const dayText = (day: string) =>
+    format(new Date(day + "T12:00:00"), "EEE, d MMM");
+  // One chip per thing the title set; tapping it keeps the words as text.
+  const chips: QuickChip[] = [];
+  if (quickDate) chips.push({ kind: "date", label: format(new Date(effectiveStart + "T12:00:00"), "EEE, d MMM yyyy"), phrase: quickDate.phrase });
+  if (quickTime)
+    chips.push({
+      kind: "time",
+      label: quickTime.allDay
+        ? "All day"
+        : `${effectiveStartTime} – ${effectiveEndTime}`,
+      phrase: quickTime.phrase,
+    });
+  if (quickDuration)
+    chips.push({
+      kind: "duration",
+      label: quickDuration.days
+        ? `${dayText(effectiveStart)} – ${dayText(effectiveEnd)}`
+        : quickTime
+          ? quickDuration.phrase.replace(/^for\s+/i, "")
+          : `${effectiveStartTime} – ${effectiveEndTime}`,
+      phrase: quickDuration.phrase,
+    });
+  if (quickRepeat)
+    chips.push({ kind: "repeat", label: repeatText, phrase: quickRepeat.phrase });
+  if (quickReminder)
+    chips.push({
+      kind: "reminder",
+      label:
+        quickReminder.minutes === null
+          ? "No reminder"
+          : quickReminder.phrase.replace(/^\S+(\s+me)?\s+/i, "").replace(/\s+(before|earlier|ahead)$/i, "") + " before",
+      phrase: quickReminder.phrase,
+    });
+  if (entry?.tags.length)
+    chips.push({
+      kind: "tags",
+      label: entry.tags.map((t) => t.phrase).join(" "),
+      phrase: entry.tags.map((t) => t.phrase).join(" "),
+    });
   const calendar = calendars.find((c) => c.id === calendarId);
   const writable = calendars.filter((c) => !c.readOnly);
   // Calendars can finish loading (or permissions change) after the editor
@@ -207,9 +341,9 @@ export function EventEditor({
     setError("");
     const cleanTitle = event
       ? title.trim()
-      : withoutDatePhrase(title, quickDate, quickTime);
+      : quickEntryTitle(title, entry!);
     if (!cleanTitle) {
-      setError("Add an event title as well as a date.");
+      setError("Add a name for the event, not only its schedule.");
       return;
     }
     if (!writable.some((c) => c.id === calendarId) && !event) {
@@ -221,12 +355,24 @@ export function EventEditor({
       setError("Enter a six-digit hex color.");
       return;
     }
-    const everyNumber = Number(every);
+    const everyNumber = Number(effectiveEvery);
     if (
-      repeat === "custom" &&
-      !(/^\d+$/.test(every.trim()) && everyNumber >= 1 && everyNumber <= 999)
+      effectiveRepeat === "custom" &&
+      !(/^\d+$/.test(effectiveEvery.trim()) && everyNumber >= 1 && everyNumber <= 999)
     ) {
       setError("Repeat interval must be a whole number from 1 to 999.");
+      return;
+    }
+    if (effectiveTags.length > 12) {
+      setError("Choose up to 12 tags.");
+      return;
+    }
+    if (
+      effectiveRepeat !== "none" &&
+      effectiveRepeatEnd.until &&
+      effectiveRepeatEnd.until < effectiveStart
+    ) {
+      setError("The repeat must end after the event starts.");
       return;
     }
     const f = new FormData(e.currentTarget);
@@ -257,7 +403,7 @@ export function EventEditor({
           id: event?.id || "",
           calendarId,
           title: cleanTitle,
-          tags: cleanTags(eventTags),
+          tags: effectiveTags,
           description: String(f.get("description")),
           location: String(f.get("location")),
           start: s,
@@ -268,10 +414,16 @@ export function EventEditor({
           source: live ? "google" : "demo",
           etag: event?.etag,
           timeZone: timezone,
-          ...(reminderChanged ? notificationFields(reminder) : {}),
+          ...(reminderChanged ? notificationFields(effectiveReminder) : {}),
         },
-        repeat,
-        repeat === "custom" ? { every: everyNumber, unit } : undefined,
+        effectiveRepeat,
+        {
+          ...(effectiveRepeat === "custom"
+            ? { every: everyNumber, unit: effectiveUnit }
+            : {}),
+          days: effectiveDays,
+          ...effectiveRepeatEnd,
+        },
       );
     } catch (e) {
       setError((e as Error).message);
@@ -325,28 +477,36 @@ export function EventEditor({
           value={title}
           onChange={(value) => {
             setTitle(value);
-            if (
-              parseQuickDate(value, today)?.phrase !==
-              parseQuickDate(title, today)?.phrase
-            )
-              setLiteralDate(false);
-            if (parseQuickTime(value)?.phrase !== parseQuickTime(title)?.phrase)
-              setLiteralTime(false);
+            // A phrase kept as text is reconsidered once it changes.
+            const all = { now: today, start: startInput };
+            const before = parseQuickEntry(title, all),
+              after = parseQuickEntry(value, all);
+            const said = (e: typeof before, kind: QuickKind) =>
+              kind === "tags"
+                ? e.tags.map((t) => t.phrase).join()
+                : e[kind]?.phrase;
+            setLiteral((old) =>
+              Object.fromEntries(
+                Object.entries(old).filter(
+                  ([kind]) =>
+                    said(before, kind as QuickKind) ===
+                    said(after, kind as QuickKind),
+                ),
+              ),
+            );
           }}
           calendars={calendars}
           calendarId={calendarId}
           onCalendar={setCalendarId}
-          date={quickDate}
-          onLiteralDate={() => setLiteralDate(true)}
-          time={quickTime}
-          effectiveTime={
+          chips={chips}
+          onLiteral={(kind) => setLiteral((l) => ({ ...l, [kind]: true }))}
+          smart={!event}
+          defaultDate={effectiveStart}
+          defaultTime={
             effectiveAllDay
               ? "All day"
               : `${effectiveStartTime} – ${effectiveEndTime}`
           }
-          onLiteralTime={() => setLiteralTime(true)}
-          smart={!event}
-          defaultDate={effectiveStart}
           onDetails={() => setDetails(true)}
         />
         <div className="quick-event-details" hidden={!details}>
@@ -485,8 +645,13 @@ export function EventEditor({
                 <span className="property-label">Repeat</span>
                 <EditorPicker
                   label="Repeats"
-                  value={repeat}
-                  onChange={setRepeat}
+                  value={effectiveRepeat}
+                  onChange={(value) => {
+                    commitQuickDate();
+                    setRepeat(value);
+                    setRepeatDays([]);
+                    if (value === "none") setRepeatEnd({});
+                  }}
                   options={[
                     ["none", "Does not repeat"],
                     ["daily", "Every day"],
@@ -501,7 +666,7 @@ export function EventEditor({
                   }))}
                 />
 
-                {repeat === "custom" && (
+                {effectiveRepeat === "custom" && (
                   <span className="event-repeat-custom">
                     Every
                     <input
@@ -512,21 +677,31 @@ export function EventEditor({
                       step={1}
                       inputMode="numeric"
                       required
-                      value={every}
-                      onChange={(e) => setEvery(e.target.value)}
+                      value={effectiveEvery}
+                      onChange={(e) => {
+                        commitQuickDate();
+                        setEvery(e.target.value);
+                      }}
                     />
                     <EditorPicker
                       label="Repeat unit"
-                      value={unit}
-                      onChange={(value) => setUnit(value as typeof unit)}
-                      options={["day", "month", "year"].map((value) => ({
+                      value={effectiveUnit}
+                      onChange={(value) => {
+                        commitQuickDate();
+                        setUnit(value as RepeatUnit);
+                        if (value !== "week") setRepeatDays([]);
+                      }}
+                      options={["day", "week", "month", "year"].map((value) => ({
                         value,
-                        label: every.trim() === "1" ? value : value + "s",
+                        label: effectiveEvery.trim() === "1" ? value : value + "s",
                       }))}
                     />
                   </span>
                 )}
               </div>
+            )}
+            {!event && (effectiveDays.length > 0 || effectiveRepeatEnd.until || effectiveRepeatEnd.count) && (
+              <p className="repeat-summary">{repeatText}</p>
             )}
           </div>
           <div className="event-editor-section">
@@ -547,12 +722,12 @@ export function EventEditor({
             <span className="property-label">Tags</span>
             <EditorPicker
               label="Tags"
-              value={eventTags}
+              value={effectiveTags}
               searchable
               multi
               options={[
                 ...tags,
-                ...eventTags
+                ...effectiveTags
                   .filter((name) => !tags.some((t) => t.name === name))
                   .map((name) => ({ name, color: "#4b99d2" })),
               ].map((t) => ({
@@ -565,14 +740,15 @@ export function EventEditor({
                 ),
               }))}
               onChange={(name) => {
-                if (!eventTags.includes(name) && eventTags.length >= 12) {
+                commitQuickDate();
+                if (!effectiveTags.includes(name) && effectiveTags.length >= 12) {
                   setError("Choose up to 12 tags.");
                   return;
                 }
                 setEventTags(
-                  eventTags.includes(name)
-                    ? eventTags.filter((t) => t !== name)
-                    : [...eventTags, name],
+                  effectiveTags.includes(name)
+                    ? effectiveTags.filter((t) => t !== name)
+                    : [...effectiveTags, name],
                 );
               }}
             />
@@ -622,8 +798,9 @@ export function EventEditor({
               <Bell size={20} />
               <span className="property-label">Reminder</span>
               <NotificationPicker
-                value={reminder}
+                value={effectiveReminder}
                 onChange={(value) => {
+                  commitQuickDate();
                   setReminder(value);
                   setReminderChanged(true);
                 }}

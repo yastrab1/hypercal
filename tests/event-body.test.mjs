@@ -90,7 +90,7 @@ test("custom recurrence rejects missing, non-positive, fractional or unknown int
     { every: 0, unit: "day" },
     { every: -1, unit: "day" },
     { every: 1.5, unit: "day" },
-    { every: 2, unit: "week" },
+    { every: 2, unit: "fortnight" },
   ])
     assert.throws(
       () => recurrenceRule({ recurrence: "custom", recurrenceInterval }),

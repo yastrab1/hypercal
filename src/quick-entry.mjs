@@ -1,4 +1,4 @@
-import { addDays, format, startOfDay, startOfWeek } from "date-fns";
+import { addDays, addMonths, format, startOfDay, startOfWeek } from "date-fns";
 
 const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const weekdays = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -235,4 +235,253 @@ export function calendarMention(text, caret) {
   return match
     ? { from: prefix.length - match[1].length - 1, to: caret, query: match[1] }
     : null;
+}
+
+const DAY_CODES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+const WEEKDAY = String.raw`(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?`;
+const WEEKDAY_LIST = String.raw`${WEEKDAY}(?:(?:\s*(?:,|&|\+|/)\s*(?:and\s+)?|\s+and\s+)${WEEKDAY})*`;
+const repeatPattern = new RegExp(
+  String.raw`(?<![\w@#.-])(?:` +
+    String.raw`(?<adverb>daily|weekly|biweekly|bi-weekly|fortnightly|monthly|yearly|annually)` +
+    String.raw`|(?:every|each)\s+(?:(?<other>other|second|2nd)\s+|(?<count>\d{1,3})\s+)?(?:(?<unit>day|week|month|year)s?|(?<group>weekday|workday|weekend)s?|(?<days>${WEEKDAY_LIST}))` +
+    String.raw`|(?<everyday>everyday)` +
+    String.raw`|on\s+(?<plural>(?:mon|tues|wednes|thurs|fri|satur|sun)days(?:(?:\s*,\s*|\s+and\s+)(?:mon|tues|wednes|thurs|fri|satur|sun)days)*)` +
+    String.raw`)(?![\w-])`,
+  "gi",
+);
+const dayCodes = (text) => [
+  ...new Set(
+    (text.toLowerCase().match(/mon|tue|wed|thu|fri|sat|sun/g) || []).map(
+      (day) => DAY_CODES[weekdays.indexOf(day)],
+    ),
+  ),
+];
+
+/**
+ * Finds a repeat rule in an event title: "every day", "weekly", "every other
+ * week", "every 3 months", "every mon, wed and fri", "every weekday", "on
+ * Tuesdays". The last phrase wins. A leading adverb ("Weekly review") also
+ * names the event, so `keep` asks callers to leave it in the title.
+ */
+export function parseQuickRepeat(text) {
+  let result = null;
+  for (const match of text.matchAll(repeatPattern)) {
+    const g = match.groups;
+    let every = g.other ? 2 : Number(g.count || 1);
+    if (every < 1) continue;
+    let unit = "week",
+      days = [];
+    const adverb = g.adverb?.toLowerCase();
+    if (g.unit) unit = g.unit.toLowerCase();
+    else if (g.everyday || adverb === "daily") unit = "day";
+    else if (adverb === "monthly") unit = "month";
+    else if (adverb === "yearly" || adverb === "annually") unit = "year";
+    else if (/^(bi|fort)/.test(adverb || "")) every = 2;
+    else if (g.group)
+      days =
+        g.group.toLowerCase() === "weekend"
+          ? ["SA", "SU"]
+          : ["MO", "TU", "WE", "TH", "FR"];
+    else if (g.days || g.plural) days = dayCodes(g.days || g.plural);
+    result = {
+      from: match.index,
+      to: match.index + match[0].length,
+      phrase: match[0],
+      every,
+      unit,
+      days,
+      keep:
+        !!(g.adverb || g.everyday) &&
+        !text.slice(0, match.index).trim() &&
+        /^\s+\p{L}/u.test(text.slice(match.index + match[0].length)),
+    };
+  }
+  return result;
+}
+
+/**
+ * Finds where a typed repeat stops: "until 20 dec", "10 times", "for 6 weeks".
+ * Only meaningful next to a repeat phrase. `start` is the first day.
+ */
+export function parseQuickRepeatEnd(text, start, now = new Date()) {
+  for (const match of text.matchAll(/(?<!\w)(?:until|till|til|ending)\s+(?:on\s+)?/gi)) {
+    const at = match.index + match[0].length;
+    // Read only what directly follows, stopping before any later phrase.
+    const rest = text.slice(at);
+    const words = rest.match(/\S+/g) || [];
+    for (let n = Math.min(3, words.length); n > 0; n--) {
+      const part = rest.match(new RegExp(String.raw`^\s*(?:\S+\s*){${n}}`))[0].trimEnd();
+      const date = parseQuickDate(part, now);
+      if (date?.from === 0 && date.to === part.length)
+        return {
+          from: match.index,
+          to: at + part.length,
+          phrase: text.slice(match.index, at + part.length),
+          until: date.date,
+        };
+    }
+  }
+  const times = /(?<!\w)(?:for\s+)?(\d{1,3})\s*(?:times|x|occurrences)(?!\w)/i.exec(text);
+  if (times && Number(times[1]) > 0)
+    return {
+      from: times.index,
+      to: times.index + times[0].length,
+      phrase: times[0],
+      count: Number(times[1]),
+    };
+  const span = /(?<!\w)for\s+(\d{1,3}|an?)\s+(day|week|month|year)s?(?!\w)/i.exec(text);
+  if (!span) return null;
+  const n = Number(span[1]) || 1;
+  const end = new Date(start + "T12:00:00");
+  const unit = span[2].toLowerCase();
+  const after =
+    unit === "day" || unit === "week"
+      ? addDays(end, n * (unit === "week" ? 7 : 1))
+      : addMonths(end, n * (unit === "year" ? 12 : 1));
+  return {
+    from: span.index,
+    to: span.index + span[0].length,
+    phrase: span[0],
+    until: format(addDays(after, -1), "yyyy-MM-dd"),
+  };
+}
+
+/** "for 2 hours", "for 1.5h", "for 1h 30m", "for 90 min", "for 3 days". */
+export function parseQuickDuration(text) {
+  let result = null;
+  const pattern =
+    /(?<!\w)for\s+(?:(?:(\d{1,2}(?:[.,]\d{1,2})?|an?|half\s+an)\s*h(?:(?:ou)?rs?)?(?:\s*(?:and\s+)?(\d{1,2})\s*m(?:in(?:ute)?s?)?)?)|(\d{1,3})\s*m(?:in(?:ute)?s?)?|(\d{1,2})\s+days?)(?!\w)/gi;
+  for (const match of text.matchAll(pattern)) {
+    const range = {
+      from: match.index,
+      to: match.index + match[0].length,
+      phrase: match[0],
+    };
+    if (match[4]) {
+      if (Number(match[4]) > 0) result = { ...range, days: Number(match[4]) };
+      continue;
+    }
+    const hours = !match[1]
+      ? 0
+      : /^half/i.test(match[1])
+        ? 0.5
+        : /^an?$/i.test(match[1])
+          ? 1
+          : Number(match[1].replace(",", "."));
+    const minutes = Math.round(hours * 60) + Number(match[2] || match[3] || 0);
+    if (minutes > 0) result = { ...range, minutes };
+  }
+  return result;
+}
+
+/** "remind 10 min before", "reminder 1 hour", "alert 2 days before". */
+export function parseQuickReminder(text) {
+  const none = /(?<!\w)no\s+(?:reminders?|notifications?|alerts?)(?!\w)/i.exec(text);
+  const match =
+    none ||
+    /(?<!\w)(?:remind(?:er)?(?:\s+me)?|notify(?:\s+me)?|alert)\s+(?:(\d{1,4}|an?)\s*(m(?:in(?:ute)?s?)?|h(?:(?:ou)?rs?)?|d(?:ays?)?|w(?:eeks?)?)(?:\s+(?:before|earlier|ahead))?)(?!\w)/i.exec(
+      text,
+    );
+  if (!match) return null;
+  const range = {
+    from: match.index,
+    to: match.index + match[0].length,
+    phrase: match[0],
+  };
+  if (none) return { ...range, minutes: null };
+  const scale = { m: 1, h: 60, d: 1440, w: 10080 }[match[2][0].toLowerCase()];
+  const minutes = (Number(match[1]) || (/^\d/.test(match[1]) ? 0 : 1)) * scale;
+  return minutes <= 40320 ? { ...range, minutes } : null;
+}
+
+/** "#exam" picks an existing tag or names a new one. "#3" stays literal. */
+export function parseQuickTags(text) {
+  return [...text.matchAll(/(?<![^\s(,])#([\p{L}][\p{L}\p{N}_-]{0,59})/gu)].map(
+    (match) => ({
+      from: match.index,
+      to: match.index + match[0].length,
+      phrase: match[0],
+      name: match[1],
+    }),
+  );
+}
+
+const DAY_LABELS = { MO: "Mon", TU: "Tue", WE: "Wed", TH: "Thu", FR: "Fri", SA: "Sat", SU: "Sun" };
+export function describeRepeat({ every, unit, days = [], until, count }) {
+  const listed = days.join() === "MO,TU,WE,TH,FR" ? "weekdays" : days.map((d) => DAY_LABELS[d]).join(", ");
+  const base =
+    every === 1
+      ? listed
+        ? listed === "weekdays"
+          ? "Every weekday"
+          : `Every ${listed}`
+        : `Every ${unit}`
+      : `Every ${every} ${unit}s${listed ? ` on ${listed}` : ""}`;
+  return (
+    base +
+    (count
+      ? `, ${count} times`
+      : until
+        ? ` until ${format(new Date(until + "T12:00:00"), "d MMM yyyy")}`
+        : "")
+  );
+}
+/** First day on or after `date` that a weekday rule includes. */
+export function firstRepeatDay(date, days) {
+  if (!days?.length) return date;
+  let day = new Date(date + "T12:00:00");
+  for (let i = 0; i < 7 && !days.includes(DAY_CODES[day.getDay()]); i++)
+    day = addDays(day, 1);
+  return format(day, "yyyy-MM-dd");
+}
+
+/**
+ * Reads everything a new-event title can say. Phrases are masked as they are
+ * recognized so no text is used twice; `literal` holds kinds the user asked
+ * to keep as plain words. `start` is the day the editor currently shows.
+ */
+export function parseQuickEntry(text, { now = new Date(), start, literal = {} } = {}) {
+  let rest = text;
+  const take = (kind, parse) => {
+    if (literal[kind]) return null;
+    const found = parse(rest);
+    if (found) rest = maskPhrase(rest, found);
+    return found;
+  };
+  const tags = literal.tags ? [] : parseQuickTags(rest);
+  for (const tag of tags) rest = maskPhrase(rest, tag);
+  const reminder = take("reminder", parseQuickReminder);
+  const repeat = take("repeat", parseQuickRepeat);
+  // An end can only be measured once the first day is known, and its date
+  // must not be mistaken for the event's own date.
+  let end = null;
+  if (repeat) {
+    const probe = parseQuickRepeatEnd(rest, start || format(now, "yyyy-MM-dd"), now);
+    const masked = maskPhrase(rest, probe);
+    const time = literal.time ? null : parseQuickTime(masked);
+    const date = literal.date ? null : parseQuickDate(maskPhrase(masked, time), now);
+    const first = firstRepeatDay(
+      date?.date || start || format(now, "yyyy-MM-dd"),
+      repeat.days,
+    );
+    end = parseQuickRepeatEnd(rest, first, now);
+    rest = maskPhrase(rest, end);
+  }
+  const duration = take("duration", parseQuickDuration);
+  // Times are read first so "9.12 until 10.30" is not also taken as a date.
+  const time = take("time", parseQuickTime);
+  const date = take("date", (value) => parseQuickDate(value, now));
+  return { tags, reminder, repeat, repeatEnd: end, duration, time, date };
+}
+export function quickEntryTitle(text, entry) {
+  return withoutDatePhrase(
+    text,
+    ...entry.tags,
+    entry.reminder,
+    entry.repeat?.keep ? null : entry.repeat,
+    entry.repeatEnd,
+    entry.duration,
+    entry.time,
+    entry.date,
+  );
 }

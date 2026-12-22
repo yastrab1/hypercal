@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from "react";
 import { flushSync } from "react-dom";
+import { isGrabbing } from "./event-drag";
 
 // Only transforms change while dragging; React renders the adjacent pages once.
 export function usePeriodGesture(
@@ -7,6 +8,8 @@ export function usePeriodGesture(
   enabled: boolean,
   onMove: (step: number) => void,
   onPreview: (visible: boolean) => void,
+  /** Tablets swipe with fingers only; the pen draws and drags. */
+  fingersOnly = false,
 ) {
   useEffect(() => {
     const surface = ref.current;
@@ -56,10 +59,13 @@ export function usePeriodGesture(
       if (
         animation ||
         e.button !== 0 ||
+        (fingersOnly && e.pointerType !== "touch") ||
         !e.isPrimary ||
         e.clientX < 32 ||
         (e.target as HTMLElement).closest(
-          "input,textarea,select,[data-no-period-swipe]",
+          fingersOnly
+            ? "input,textarea,select"
+            : "input,textarea,select,[data-no-period-swipe]",
         )
       )
         return;
@@ -74,6 +80,11 @@ export function usePeriodGesture(
     };
     const move = (e: PointerEvent) => {
       if (!start || e.pointerId !== start.id) return;
+      // A held event is being dragged instead.
+      if (isGrabbing()) {
+        start = null;
+        return;
+      }
       const dx = e.clientX - start.x,
         dy = e.clientY - start.y;
       if (!horizontal && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
@@ -138,5 +149,5 @@ export function usePeriodGesture(
       surface.removeEventListener("pointercancel", cancel);
       surface.removeEventListener("click", click, true);
     };
-  }, [ref, enabled, onMove, onPreview]);
+  }, [ref, enabled, onMove, onPreview, fingersOnly]);
 }

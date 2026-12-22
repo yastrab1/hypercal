@@ -140,10 +140,10 @@ export function SharedSpace({
     publicLoaded = useRef(false);
   const [phone, setPhone] = useState(
     () =>
-      Capacitor.isNativePlatform() || matchMedia("(max-width: 760px)").matches,
+      Capacitor.isNativePlatform() || matchMedia("(max-width: 679px)").matches,
   );
   useEffect(() => {
-    const media = matchMedia("(max-width: 760px)");
+    const media = matchMedia("(max-width: 679px)");
     const update = () =>
       setPhone(Capacitor.isNativePlatform() || media.matches);
     media.addEventListener("change", update);
@@ -246,7 +246,7 @@ export function SharedSpace({
   usePeriodGesture(
     surfaceRef,
     (!continuous || layout === "month") &&
-      window.innerWidth <= 760 &&
+      window.innerWidth < 680 &&
       (publicMode || !!current) &&
       !manage &&
       !preview &&

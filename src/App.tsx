@@ -63,7 +63,9 @@ import {
   Link,
   Keyboard,
   RefreshCw,
+  Maximize2,
   Menu,
+  Minimize2,
   LogOut,
   Trash2,
   Globe,
@@ -100,6 +102,7 @@ import { Browser } from "@capacitor/browser";
 import { App as NativeApp } from "@capacitor/app";
 import { calendarCache } from "./device";
 import { useDrawerGesture } from "./useDrawerGesture";
+import { useCalendarPointer, usePen } from "./pen";
 import { usePeriodGesture } from "./usePeriodGesture";
 import { EventPopover, DayOverflowPopover } from "./CalendarPopovers";
 import { onDay } from "./Calendar";
@@ -112,7 +115,7 @@ import {
 import { CalendarCanvas, eventDate } from "./Calendar";
 import { Panel } from "./Panel";
 import { appOrigin, appPath } from "./base";
-import { EventEditor } from "./EventEditor";
+import { EventEditor, type RepeatOptions } from "./EventEditor";
 type Theme = "light" | "dark" | "system";
 const layouts: Layout[] = ["day", "week", "month", "year"];
 const labels: Record<Layout, string> = {
@@ -145,6 +148,7 @@ const shortcutGroups = [
       ["G", "Go to a date"],
       ["D / W / M / Y", "Day / week / month / year"],
       ["1 – 9", "Open a saved view"],
+      ["F", "Full screen calendar"],
     ],
   },
   {
@@ -178,17 +182,42 @@ export default function App() {
   const [metadataRefresh, setMetadataRefresh] = useState(0);
   const [dataAccount, setDataAccount] = useState(cachedStart?.user.id || null);
   const [desktop, setDesktop] = useState(
-    () => matchMedia("(min-width: 761px)").matches,
+    () => matchMedia("(min-width: 680px)").matches,
   );
   useEffect(() => {
-    const media = matchMedia("(min-width: 761px)");
+    const media = matchMedia("(min-width: 680px)");
     const update = () => setDesktop(media.matches);
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
+  // Touch-first and wide enough for a docked sidebar: tablets, and phones on
+  // their side. Portals live outside the shell, so the flag sits on <html>.
+  const [coarse, setCoarse] = useState(
+    () => matchMedia("(pointer: coarse)").matches,
+  );
+  const [portrait, setPortrait] = useState(
+    () => matchMedia("(orientation: portrait)").matches,
+  );
+  useEffect(() => {
+    const pointer = matchMedia("(pointer: coarse)"),
+      turned = matchMedia("(orientation: portrait)");
+    const update = () => {
+      setCoarse(pointer.matches);
+      setPortrait(turned.matches);
+    };
+    pointer.addEventListener("change", update);
+    turned.addEventListener("change", update);
+    return () => {
+      pointer.removeEventListener("change", update);
+      turned.removeEventListener("change", update);
+    };
+  }, []);
+  const tablet = desktop && coarse;
+  document.documentElement.toggleAttribute("data-tablet", tablet);
+  usePen();
   const canEditViews = true;
   const [theme, setTheme] = useState<Theme>(() =>
-    stored("hypercal.theme", window.innerWidth < 761 ? "system" : "dark"),
+    stored("hypercal.theme", window.innerWidth < 680 ? "system" : "dark"),
   );
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
@@ -287,7 +316,7 @@ export default function App() {
   const [layout, setLayout] = useState<Layout>(() =>
     stored<Layout>(
       "hypercal.layout",
-      window.innerWidth < 760 ? "month" : "week",
+      window.innerWidth < 680 ? "month" : "week",
     ),
   );
   const [activeView, setActiveView] = useState<string | null>(
@@ -380,6 +409,10 @@ export default function App() {
       : Promise.resolve("instance");
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [newDate, setNewDate] = useState(new Date());
+  const [newRange, setNewRange] = useState<{
+    end: Date;
+    allDay: boolean;
+  } | null>(null);
   const [editingView, setEditingView] = useState<SavedView | null>(null);
   const [busy, setBusy] = useState(false);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -388,9 +421,39 @@ export default function App() {
 
   const [search, setSearch] = useState("");
   const [sidebar, setSidebar] = useState(false);
-  const [desktopCollapsed, setDesktopCollapsed] = useState(() =>
-    stored("hypercal.sidebarCollapsed", false),
-  );
+  // Tablets remember the sidebar separately for each way of holding them; it
+  // starts docked in landscape and tucked away in portrait, where a week needs
+  // the width.
+  const sidebarKey = !tablet
+    ? "hypercal.sidebarCollapsed"
+    : `hypercal.sidebarCollapsed.${portrait ? "portrait" : "landscape"}`;
+  const [collapsedFor, setCollapsedFor] = useState<Record<string, boolean>>({});
+  const [fullscreen, setFullscreen] = useState(false);
+  const desktopCollapsed =
+    fullscreen ||
+    (collapsedFor[sidebarKey] ?? stored(sidebarKey, tablet && portrait));
+  const toggleSidebar = () => {
+    localStorage.setItem(sidebarKey, JSON.stringify(!desktopCollapsed));
+    setCollapsedFor((old) => ({ ...old, [sidebarKey]: !desktopCollapsed }));
+  };
+  const toggleFullscreen = useCallback((on: boolean) => {
+    setFullscreen(on);
+    // The Android app already owns the screen; browsers need asking.
+    if (Capacitor.isNativePlatform()) return;
+    if (on)
+      document.documentElement
+        .requestFullscreen?.({ navigationUI: "hide" })
+        .catch(() => {});
+    else if (document.fullscreenElement) void document.exitFullscreen();
+  }, []);
+  useEffect(() => {
+    // Leaving with Back or a system gesture also restores the controls.
+    const change = () => {
+      if (!document.fullscreenElement) setFullscreen(false);
+    };
+    document.addEventListener("fullscreenchange", change);
+    return () => document.removeEventListener("fullscreenchange", change);
+  }, []);
   const [shortcuts, setShortcuts] = useState(() =>
     stored("hypercal.shortcuts", true),
   );
@@ -733,6 +796,8 @@ export default function App() {
   const close = useCallback(() => setPanel(null), []);
   const backAction = useRef<() => void>(() => {});
   backAction.current = () => {
+    if (fullscreen && !panel && !preview && !expandedDay && !recurrenceRequest)
+      return toggleFullscreen(false);
     if (recurrenceRequest) {
       recurrenceRequest.resolve(null);
       setRecurrenceRequest(null);
@@ -1059,21 +1124,29 @@ export default function App() {
   usePeriodGesture(
     surfaceRef,
     (!continuous || layout === "month") &&
-      !desktop &&
+      (!desktop || tablet) &&
       !sidebar &&
       !panel &&
       !preview &&
       !expandedDay,
     move,
     setPeriodPreview,
+    tablet,
   );
+  useCalendarPointer(surfaceRef, desktop && !sharedRoute);
   const openCreate = (d = new Date()) => {
     setPreview(null);
     setExpandedDay(null);
     if (d.getHours() === 0) d.setHours(9, 0, 0, 0);
     setNewDate(d);
+    setNewRange(null);
     setEditingEvent(null);
     setPanel("event");
+  };
+  const drawEvent = (start: Date, end: Date, allDay: boolean) => {
+    openCreate(new Date(start));
+    setNewDate(start);
+    setNewRange({ end, allDay });
   };
   const chooseView = (v: SavedView) => {
     hasChosenView.current = true;
@@ -1166,6 +1239,11 @@ export default function App() {
         else setExpandedDay(null);
         return;
       }
+      if (e.key === "Escape" && fullscreen && !panel) {
+        e.preventDefault();
+        toggleFullscreen(false);
+        return;
+      }
       const t = e.target as HTMLElement;
       if (
         t.closest('input,textarea,select,[contenteditable="true"]') ||
@@ -1190,6 +1268,7 @@ export default function App() {
           "/",
           "?",
           "g",
+          "f",
           "arrowleft",
           "arrowright",
         ].includes(key) ||
@@ -1215,6 +1294,7 @@ export default function App() {
       else if (key === "/") setPanel("find");
       else if (key === "?") setPanel("shortcuts");
       else if (key === "g") setPanel("goto");
+      else if (key === "f") toggleFullscreen(!fullscreen);
       else {
         const v = numberedViews[Number(key) - 1];
         if (v) chooseView(v);
@@ -1226,7 +1306,7 @@ export default function App() {
   async function saveEvent(
     draft: CalendarEvent,
     recurrence: string,
-    recurrenceInterval?: { every: number; unit: "day" | "month" | "year" },
+    repeat: RepeatOptions = {},
   ) {
     const scope = await requestScope(editingEvent, "edit");
     if (!scope) return;
@@ -1258,7 +1338,13 @@ export default function App() {
           : [...es, { ...draft, id: crypto.randomUUID(), source: "demo" }],
       );
       close();
-      flash(moving ? movedNotice : "Saved in demo. Connect Google to save to your calendar.");
+      flash(
+        moving
+          ? movedNotice
+          : recurrence !== "none"
+            ? "Saved once in demo. Connect Google to repeat events."
+            : "Saved in demo. Connect Google to save to your calendar.",
+      );
       return;
     }
     if (!canWrite)
@@ -1289,7 +1375,17 @@ export default function App() {
       etag: target?.etag,
       scope,
       recurrence: target ? undefined : recurrence,
-      recurrenceInterval: target ? undefined : recurrenceInterval,
+      ...(target || recurrence === "none"
+        ? {}
+        : {
+            recurrenceInterval:
+              recurrence === "custom"
+                ? { every: repeat.every, unit: repeat.unit }
+                : undefined,
+            recurrenceDays: repeat.days?.length ? repeat.days : undefined,
+            recurrenceUntil: repeat.until,
+            recurrenceCount: repeat.count,
+          }),
     };
     try {
       await api(
@@ -1521,7 +1617,9 @@ export default function App() {
   }
   const monthStart = startOfWeek(startOfMonth(date), { weekStartsOn: 1 });
   const headerTitle =
-    layout === "year" ? format(date, "yyyy") : format(date, "MMMM yyyy");
+    layout === "year"
+      ? format(date, "yyyy")
+      : format(date, tablet && portrait ? "MMM yyyy" : "MMMM yyyy");
   const openEdit = (event: CalendarEvent) => {
     if (event.readOnly || (live && !canWrite)) return;
     setEditingEvent(event);
@@ -1530,6 +1628,14 @@ export default function App() {
     setPanel("event");
   };
   const commands = [
+    {
+      name: fullscreen ? "Exit full screen" : "Full screen calendar",
+      key: "F",
+      action: () => {
+        toggleFullscreen(!fullscreen);
+        close();
+      },
+    },
     {
       name: "Filter visible events",
       key: "Ctrl F",
@@ -1678,7 +1784,7 @@ export default function App() {
     );
   return (
     <div
-      className={`app-shell ${desktop && desktopCollapsed ? "desktop-collapsed" : ""} ${Capacitor.isNativePlatform() ? "native" : ""}`}
+      className={`app-shell ${desktop && desktopCollapsed ? "desktop-collapsed" : ""} ${fullscreen ? "focused" : ""} ${Capacitor.isNativePlatform() ? "native" : ""}`}
     >
       <aside
         ref={drawerRef}
@@ -2012,13 +2118,7 @@ export default function App() {
               desktopCollapsed ? "Expand sidebar" : "Collapse sidebar"
             }
             onClick={() =>
-              setDesktopCollapsed((value) => {
-                localStorage.setItem(
-                  "hypercal.sidebarCollapsed",
-                  JSON.stringify(!value),
-                );
-                return !value;
-              })
+              toggleSidebar()
             }
           >
             <Menu size={21} />
@@ -2071,6 +2171,19 @@ export default function App() {
             trackedTags={trackedTags}
             viewKey={tagViewKey}
           />
+          {(tablet || fullscreen) && desktopCollapsed && (
+            <div className="layout-switch" role="group" aria-label="Layout">
+              {layouts.map((l) => (
+                <button
+                  key={l}
+                  aria-pressed={layout === l}
+                  onClick={() => changeLayout(l)}
+                >
+                  {labels[l]}
+                </button>
+              ))}
+            </div>
+          )}
           {search && (
             <button
               className="active-event-filter"
@@ -2113,6 +2226,15 @@ export default function App() {
             </button>
           </div>
           <div className="header-tools">
+            {(tablet || fullscreen) && desktopCollapsed && (
+              <button
+                className="icon-button topbar-create"
+                aria-label="Create event"
+                onClick={() => openCreate(new Date(date))}
+              >
+                <Plus size={22} />
+              </button>
+            )}
             <button
               className="icon-button"
               aria-label="Search events"
@@ -2128,7 +2250,15 @@ export default function App() {
               onRefresh={manualSync}
             />
             <button
-              className="icon-button"
+              className="icon-button fullscreen-toggle"
+              aria-label={fullscreen ? "Exit full screen" : "Full screen calendar"}
+              title={`${fullscreen ? "Exit full screen" : "Full screen calendar"} (F)`}
+              onClick={() => toggleFullscreen(!fullscreen)}
+            >
+              {fullscreen ? <Minimize2 size={20} /> : <Maximize2 size={20} />}
+            </button>
+            <button
+              className="icon-button theme-toggle"
               aria-label={
                 isDark ? "Switch to light mode" : "Switch to dark mode"
               }
@@ -2239,17 +2369,12 @@ export default function App() {
                 events={filtered}
                 calendars={calendars}
                 onEvent={(e, anchor) => setPreview({ event: e, anchor })}
-                onEdit={
-                  desktop && !Capacitor.isNativePlatform()
-                    ? openEdit
-                    : undefined
-                }
+                onEdit={desktop ? openEdit : undefined}
                 onMove={
-                  desktop &&
-                  !Capacitor.isNativePlatform() &&
-                  (!live || canWrite)
-                    ? moveEvent
-                    : undefined
+                  desktop && (!live || canWrite) ? moveEvent : undefined
+                }
+                onDraw={
+                  desktop && (!live || canWrite) ? drawEvent : undefined
                 }
                 onExpandDay={(d, anchor) => {
                   setPreview(null);
@@ -2293,9 +2418,7 @@ export default function App() {
           calendars={calendars}
           onClose={closeExpanded}
           onEvent={(event, anchor) => setPreview({ event, anchor })}
-          onEdit={
-            desktop && !Capacitor.isNativePlatform() ? openEdit : undefined
-          }
+          onEdit={desktop ? openEdit : undefined}
           onOpenDay={() => {
             setDate(expandedDay.date);
             changeLayout("day");
@@ -2348,6 +2471,8 @@ export default function App() {
             event={editingEvent}
             tags={tags}
             date={newDate}
+            endDate={newRange?.end}
+            startAllDay={newRange?.allDay}
             calendars={calendars}
             live={live}
             offline={live && !canWrite}
