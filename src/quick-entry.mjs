@@ -2,17 +2,123 @@ import { addDays, addMonths, format, startOfDay, startOfWeek } from "date-fns";
 
 const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const weekdays = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
+const MONTH_FOLLOWS = new RegExp(String.raw`^(?:st|nd|rd|th)?\s+(?:of\s+)?${MONTH}(?!\w)`, "i");
+const MASK = "\u0001";
+// What may follow a loose phrase for it to be a schedule and not part of a
+// name: the end, another phrase, punctuation or a joining word. Keeps "Sun
+// protection talk" and "Mon Ami" whole while reading "Lunch mon with Eva".
+const scheduleFollows = (text, to) =>
+  /^\s*(?:$|[\u0001,;:()#@&+–—-]|\d|(?:at|from|for|with|in|on|by|until|till|and|to|every|each|daily|weekly|monthly|yearly|all|full|whole|remind(?:er)?|no|morning|evening|afternoon|night)(?!\w))/i.test(
+    text.slice(to),
+  );
+const UNIT_FOLLOWS =
+  /^\s*(?:l|ml|dl|kg|g|km|m|cm|mm|%|€|\$|eur|czk|usd|gb|mb|tb|h|hrs?|hours?|min|x|times|stars?|points?|percent)(?!\w)/i;
 // All dates are local calendar dates. Never use elapsed milliseconds across DST.
 export function parseQuickDate(text, now = new Date()) {
+  const worded = parseWordedDate(text, now);
+  const plain = parsePlainDate(text, now);
+  return worded && (!plain || worded.to >= plain.to) ? worded : plain;
+}
+// "on the 15th", "Jan 5".
+function parseWordedDate(text, now) {
+  let result = null;
+  const pattern = new RegExp(
+    String.raw`(?<![\w@#])(?:on\s+the\s+(\d{1,2})(?:st|nd|rd|th)(?!\s+(?:of\s+)?${MONTH})|(${MONTH})\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?)(?![\w:]|\s*[-–]\s*\d|\.\d)`,
+    "gi",
+  );
+  for (const match of text.matchAll(pattern)) {
+    const day = Number(match[1] || match[3]);
+    let date = null;
+    if (match[2])
+      date = parsePlainDate(
+        `${day} ${match[2]}${match[4] ? ` ${match[4]}` : ""}`,
+        now,
+      )?.date;
+    else
+      for (let i = 0; i < 12 && !date; i++) {
+        const candidate = new Date(now.getFullYear(), now.getMonth() + i, day);
+        if (candidate.getDate() === day && candidate >= startOfDay(now))
+          date = format(candidate, "yyyy-MM-dd");
+      }
+    if (date)
+      result = {
+        from: match.index,
+        to: match.index + match[0].length,
+        phrase: match[0],
+        date,
+      };
+  }
+  return result;
+}
+/** "28.12. - 31.12.", "28 dec to 3 jan", "5-7 jan", "sat-sun". */
+export function parseQuickDateRange(text, now = new Date()) {
+  const atom = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?\s+${MONTH}(?:\s+\d{4})?|${MONTH}\s+\d{1,2}(?:st|nd|rd|th)?|\d{1,2}\.\s?\d{1,2}(?:\.(?:\d{4}|\d{2})?)?|today|tomorrow|tmrw|(?:next\s+)?(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?))`;
+  const lead = String.raw`(?<![\w@#.])(?:(?:from|between)\s+)?`;
+  const join = String.raw`\s*(?:[-–—]|(?<=\s)(?:to|until|till|through|and)(?=\s))\s*`;
+  const found = (match, a, b) => {
+    const start = parseQuickDate(a, now);
+    const end =
+      start && parseQuickDate(b, new Date(start.date + "T12:00:00"));
+    if (!start || !end || end.date <= start.date) return null;
+    return {
+      from: match.index,
+      to: match.index + match[0].length,
+      phrase: match[0],
+      date: start.date,
+      endDate: end.date,
+    };
+  };
+  const short = new RegExp(
+    String.raw`${lead}(\d{1,2})(?:\.|st|nd|rd|th)?(?:\s*[-–—]\s*|\s+(?:to|until|till)\s+)(\d{1,2})(?:\.|st|nd|rd|th)?\s*(?:(?<=\s)(${MONTH})(?:\s+(\d{4}))?|(?<=\.\s?)(\d{1,2})\.(\d{4})?)(?!\w)`,
+    "i",
+  ).exec(text);
+  if (short) {
+    const month = short[3]
+      ? ` ${short[3]}${short[4] ? ` ${short[4]}` : ""}`
+      : `.${short[5]}.${short[6] || ""}`;
+    const range = found(short, short[1] + month, short[2] + month);
+    if (range) return range;
+  }
+  const long = new RegExp(
+    String.raw`${lead}(${atom})${join}(${atom})(?!\w)`,
+    "i",
+  ).exec(text);
+  // "between X and Y" is a range; "sat and sun" is not one stretch of time.
+  if (!long || (/\sand\s/i.test(long[0]) && !/^between/i.test(long[0])))
+    return null;
+  return found(long, long[1], long[2]);
+}
+function parsePlainDate(text, now) {
   const pattern =
-    /\b(?:in\s+(\d{1,4})\s+(day|week)s?|today|tomorrow|tmrw|(?:next\s+)?(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)|(\d{1,2})\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+(\d{4}))?|\d{1,2}\.\s?\d{1,2}\.(?:\d{4}|\d{2})?|\d{1,2}\.\s?\d{1,2})\.?(?!\w)(?!\.\w)/gi;
+    /\b(?:(?:the\s+)?day\s+after\s+tomorrow|in\s+(\d{1,4})\s+(day|week)s?|today|tomorrow|tmrw|(?:next\s+)?(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)|(\d{1,2})(?:st|nd|rd|th)?(?:\s+of)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+(\d{4}))?|\d{1,2}\.\s?\d{1,2}\.(?:\d{4}|\d{2})?|\d{1,2}\.\s?\d{1,2})\.?(?!\w)(?!\.\w)/gi;
   let result = null;
   for (const match of text.matchAll(pattern)) {
     // Avoid reading parts of emails, identifiers, decimals with extra dots, etc.
     if (match.index && !/[\s(]/.test(text[match.index - 1])) continue;
     const phrase = match[0].toLowerCase().replace(/\.$/, "");
+    const end = match.index + match[0].length;
+    // Names, not dates: "Black Friday", "Sun protection", "2.5 l".
+    if (/^(?:mon|tue|wed|thu|fri|sat|sun)$/.test(phrase)) {
+      if (
+        !scheduleFollows(text, end) &&
+        !/\bon\s+$/i.test(text.slice(0, match.index))
+      )
+        continue;
+    } else if (
+      phrase.endsWith("day") &&
+      /(?:black|good|cyber|casual|easter|ash)\s+$/i.test(
+        text.slice(0, match.index),
+      )
+    )
+      continue;
+    if (/^\d+\.\s?\d+$/.test(match[0]) && UNIT_FOLLOWS.test(text.slice(end)))
+      continue;
     let date = startOfDay(now);
-    if (match[1])
+    if (phrase.endsWith("after tomorrow")) {
+      if (/After/.test(match[0])) continue; // the film
+      date = addDays(date, 2);
+    } else if (match[1])
       date = addDays(
         date,
         Number(match[1]) * (match[2].toLowerCase() === "week" ? 7 : 1),
@@ -73,7 +179,7 @@ export function withoutDatePhrase(text, ...matches) {
     .sort((a, b) => b.from - a.from))
     // "Dinner on 20 oct" → "Dinner", not "Dinner on".
     text =
-      text.slice(0, match.from).replace(/(^|\s)(?:on|at)\s*$/i, "$1") +
+      text.slice(0, match.from).replace(/(^|\s)(?:on|at|by|from|since|starting(?:\s+(?:on|from))?)\s*$/i, "$1") +
       text.slice(match.to);
   return text.replace(/\s+/g, " ").trim();
 }
@@ -81,7 +187,7 @@ export function withoutDatePhrase(text, ...matches) {
 export function maskPhrase(text, match) {
   return match
     ? text.slice(0, match.from) +
-        " ".repeat(match.to - match.from) +
+        MASK.repeat(match.to - match.from) +
         text.slice(match.to)
     : text;
 }
@@ -119,8 +225,20 @@ function readTime(digits, meridiem, suffix) {
   }
   if (suffix) explicit = true;
   if (minute > 59 || hour > 24 || (hour === 24 && minute)) return null;
-  return { minutes: hour * 60 + minute, explicit, meridiem: !!meridiem };
+  return {
+    minutes: hour * 60 + minute,
+    explicit,
+    // A lone "5" says nothing about morning or afternoon.
+    bare: /^\d{1,2}$/.test(digits) && !meridiem && !suffix,
+  };
 }
+// Nobody means 03:00 by "at 3"; write 3:00 or 3am for the small hours.
+const afternoon = (time) =>
+  time.bare && time.minutes >= 60 && time.minutes <= 300
+    ? time.minutes + 720
+    : time.minutes;
+const NUMBERED =
+  /(?<![\p{L}\d])(?:chapters?|ch|pages?|pp?|rooms?|ex(?:ercises?)?|tasks?|problems?|units?|lessons?|levels?|sections?|parts?|vol|weeks?|grades?|ages?|aged|years?|groups?|teams?|scores?|seats?|numbers?|no|nr|rows?|questions?|q|slides?|episodes?|seasons?)\.?\s*$/iu;
 const clock = (minutes) =>
   `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
@@ -146,6 +264,12 @@ export function parseQuickTime(text) {
   for (const match of text.matchAll(allDayPattern))
     accept(match, { allDay: true });
   for (const match of text.matchAll(timePattern)) {
+    // "from 5 jan" names a day, not five o'clock.
+    if (
+      !/[:.]|[ap]\.?m/i.test(match[0]) &&
+      MONTH_FOLLOWS.test(text.slice(match.index + match[0].length))
+    )
+      continue;
     const prefix = (match[1] || "").toLowerCase();
     const first = readTime(match[2], match[3], match[4]);
     if (!first) continue;
@@ -160,8 +284,8 @@ export function parseQuickTime(text) {
       accept(
         match,
         ["until", "till", "by"].includes(prefix)
-          ? { end: clock(first.minutes), endNextDay: first.minutes === 1440 }
-          : { start: clock(first.minutes) },
+          ? { end: clock(afternoon(first)), endNextDay: first.minutes === 1440 }
+          : { start: clock(afternoon(first)) },
       );
       continue;
     }
@@ -175,16 +299,33 @@ export function parseQuickTime(text) {
       !second.explicit &&
       !strong &&
       !["from", "between", "at"].includes(prefix)
-    )
-      continue;
-    let start = first.minutes;
+    ) {
+      // "Lunch 12-13" is a time; "Chapters 9-11" and "won 3-2" are not.
+      const before = text.slice(0, match.index);
+      if (
+        !first.bare ||
+        !second.bare ||
+        !/^\s*[-–—]\s*$/.test(match[5]) ||
+        first.minutes < 360 ||
+        second.minutes <= first.minutes ||
+        !before.trim() ||
+        NUMBERED.test(before) ||
+        !scheduleFollows(text, match.index + match[0].length)
+      )
+        continue;
+    }
+    let start = afternoon(first);
+    let finish = afternoon(second);
+    // "9 to 5" ends in the afternoon.
+    if (second.bare && finish <= start && finish < 720 && finish + 720 > start)
+      finish += 720;
     // "9-11pm" means 21:00-23:00, but "11-1pm" means 11:00-13:00.
-    if (match[7] && !match[3] && start < 720 && start + 720 <= second.minutes)
+    if (match[7] && !match[3] && start < 720 && start + 720 <= finish)
       start += 720;
     accept(match, {
       start: clock(start),
-      end: clock(second.minutes),
-      endNextDay: second.minutes <= start,
+      end: clock(finish),
+      endNextDay: finish <= start,
     });
   }
   return result;
@@ -243,7 +384,7 @@ const WEEKDAY_LIST = String.raw`${WEEKDAY}(?:(?:\s*(?:,|&|\+|/)\s*(?:and\s+)?|\s
 const repeatPattern = new RegExp(
   String.raw`(?<![\w@#.-])(?:` +
     String.raw`(?<adverb>daily|weekly|biweekly|bi-weekly|fortnightly|monthly|yearly|annually)` +
-    String.raw`|(?:every|each)\s+(?:(?<other>other|second|2nd)\s+|(?<count>\d{1,3})\s+)?(?:(?<unit>day|week|month|year)s?|(?<group>weekday|workday|weekend)s?|(?<days>${WEEKDAY_LIST}))` +
+    String.raw`|(?:every|each)\s+(?:(?<other>other|second|2nd)\s+|(?<count>\d{1,3})\s+)?(?:(?<unit>day|week|month|year)s?|(?<group>weekday|workday|weekend)s?|(?<first>${WEEKDAY})\s*(?:[-–]|(?<=\s)to(?=\s))\s*(?<last>${WEEKDAY})|(?<days>${WEEKDAY_LIST}))` +
     String.raw`|(?<everyday>everyday)` +
     String.raw`|on\s+(?<plural>(?:mon|tues|wednes|thurs|fri|satur|sun)days(?:(?:\s*,\s*|\s+and\s+)(?:mon|tues|wednes|thurs|fri|satur|sun)days)*)` +
     String.raw`)(?![\w-])`,
@@ -282,7 +423,15 @@ export function parseQuickRepeat(text) {
         g.group.toLowerCase() === "weekend"
           ? ["SA", "SU"]
           : ["MO", "TU", "WE", "TH", "FR"];
-    else if (g.days || g.plural) days = dayCodes(g.days || g.plural);
+    else if (g.first) {
+      const [a, b] = [g.first, g.last].map((d) =>
+        weekdays.indexOf(d.toLowerCase().slice(0, 3)),
+      );
+      for (let d = a; ; d = (d + 1) % 7) {
+        days.push(DAY_CODES[d]);
+        if (d === b) break;
+      }
+    } else if (g.days || g.plural) days = dayCodes(g.days || g.plural);
     result = {
       from: match.index,
       to: match.index + match[0].length,
@@ -352,6 +501,7 @@ export function parseQuickDuration(text) {
   const pattern =
     /(?<!\w)for\s+(?:(?:(\d{1,2}(?:[.,]\d{1,2})?|an?|half\s+an)\s*h(?:(?:ou)?rs?)?(?:\s*(?:and\s+)?(\d{1,2})\s*m(?:in(?:ute)?s?)?)?)|(\d{1,3})\s*m(?:in(?:ute)?s?)?|(\d{1,2})\s+days?)(?!\w)/gi;
   for (const match of text.matchAll(pattern)) {
+    if (!scheduleFollows(text, match.index + match[0].length)) continue;
     const range = {
       from: match.index,
       to: match.index + match[0].length,
@@ -451,7 +601,16 @@ export function parseQuickEntry(text, { now = new Date(), start, literal = {} } 
   const tags = literal.tags ? [] : parseQuickTags(rest);
   for (const tag of tags) rest = maskPhrase(rest, tag);
   const reminder = take("reminder", parseQuickReminder);
-  const repeat = take("repeat", parseQuickRepeat);
+  let repeat = take("repeat", parseQuickRepeat);
+  // "every day except friday" cannot be expressed; leave the words alone
+  // instead of saving a different schedule.
+  const except = repeat
+    ? /(?<!\w)(?:except|excluding|but\s+not|skipping)(?!\w)/i.exec(rest)
+    : null;
+  if (except) {
+    repeat = null;
+    rest = maskPhrase(rest, { from: except.index, to: rest.length });
+  }
   // An end can only be measured once the first day is known, and its date
   // must not be mistaken for the event's own date.
   let end = null;
@@ -467,10 +626,15 @@ export function parseQuickEntry(text, { now = new Date(), start, literal = {} } 
     end = parseQuickRepeatEnd(rest, first, now);
     rest = maskPhrase(rest, end);
   }
+  // Date ranges go first: "from 5 to 7 jan" is not 05:00 to 07:00.
+  const range = repeat
+    ? null
+    : take("date", (value) => parseQuickDateRange(value, now));
   const duration = take("duration", parseQuickDuration);
   // Times are read first so "9.12 until 10.30" is not also taken as a date.
   const time = take("time", parseQuickTime);
-  const date = take("date", (value) => parseQuickDate(value, now));
+  const date =
+    range || take("date", (value) => parseQuickDate(value, now));
   return { tags, reminder, repeat, repeatEnd: end, duration, time, date };
 }
 export function quickEntryTitle(text, entry) {

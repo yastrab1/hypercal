@@ -14,6 +14,7 @@ export function Panel({
   variant?: "event" | "quick-event" | "view" | "settings";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const edited = useRef(false);
   useEffect(() => {
     const d = ref.current!;
     d.showModal();
@@ -31,7 +32,11 @@ export function Panel({
         onClose();
       }}
       onClick={(e) => {
-        if (e.target === ref.current) onClose();
+        // A stray tap or resting palm must not throw away typed work.
+        if (e.target === ref.current && !edited.current) onClose();
+      }}
+      onInput={() => {
+        if (variant) edited.current = true;
       }}
     >
       <div className="panel-inner">

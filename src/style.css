@@ -5901,6 +5901,29 @@ body.event-dragging * {
 .month-cell.drop-target {
   background: color-mix(in oklch, var(--accent, #039be5) 10%, transparent);
 }
+.quick-entry-result {
+  margin: 0 0 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.quick-entry-result strong {
+  color: var(--text);
+}
+.palette-when {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.toast button {
+  margin: -8px -10px -8px 4px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-weight: 650;
+  text-decoration: underline;
+  color: inherit;
+}
+.toast button:hover {
+  background: color-mix(in srgb, var(--paper) 15%, transparent);
+}
 .repeat-summary {
   margin: 0 0 8px 25px;
   font-size: 12px;
@@ -5968,7 +5991,9 @@ body.event-dragging * {
 [data-tablet] .calendar-surface:where(:not(:has(.continuous-week))) :where(.time-scroll, button) {
   touch-action: pan-y;
 }
-[data-tablet] kbd,
+[data-tablet] kbd:not(.shortcut-key),
+[data-tablet] .palette-footer,
+[data-tablet] .event-resize-start,
 [data-tablet] .theme-toggle {
   display: none;
 }
@@ -6205,8 +6230,8 @@ body.event-dragging * {
   font-size: 12px;
 }
 [data-tablet] .connected-month {
-  --ribbon-step: 25px;
-  --ribbon-height: 23px;
+  --ribbon-step: 23px;
+  --ribbon-height: 21px;
 }
 [data-tablet] .event-chip,
 [data-tablet] .calendar-ribbon {
@@ -6253,6 +6278,7 @@ body.event-dragging * {
 [data-tablet] .quick-event-panel {
   /* Anchored high so the on-screen keyboard never covers the title or Save. */
   margin: 16px auto auto;
+  max-height: calc(var(--visible-height, 100dvh) - 32px);
   width: min(640px, calc(100vw - 32px));
 }
 [data-tablet] .quick-event-panel .title-field input,
@@ -6284,6 +6310,52 @@ body.event-dragging * {
   font-size: 13px;
 }
 
+/* Save stays in reach however long the form or short the screen. */
+[data-tablet] .quick-event-panel .form-actions,
+[data-tablet] .event-panel .form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 9;
+  margin: 8px -20px -20px;
+  padding: 10px 20px;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+[data-tablet] .quick-event-panel .panel-inner > header {
+  margin-bottom: 0;
+}
+[data-tablet] .event-panel {
+  max-height: var(--visible-height, 100dvh);
+}
+[data-tablet] .palette-results button {
+  min-height: 44px;
+  font-size: 14px;
+}
+[data-tablet] .toast {
+  font-size: 14px;
+}
+[data-tablet] .toast button {
+  min-height: 44px;
+}
+[data-tablet] .more-events {
+  position: relative;
+  min-width: 70px;
+  text-align: left;
+}
+[data-tablet] .more-events::after {
+  content: "";
+  position: absolute;
+  inset: -4px -20px -20px -4px;
+}
+[data-tablet] .month-cell {
+  container-type: inline-size;
+}
+@container (max-width: 120px) {
+  [data-tablet] .event-chip time {
+    display: none;
+  }
+}
+
 /* Portrait: every pixel of width goes to the days. */
 @media (max-width: 900px) {
   [data-tablet] .sidebar {
@@ -6312,7 +6384,7 @@ body.event-dragging * {
   }
 }
 @media (max-width: 779px) {
-  [data-tablet] .topbar .sync-indicator:not(.sync-active) {
+  [data-tablet] .topbar .sync-indicator:not(.sync-active, .sync-attention) {
     display: none;
   }
   [data-tablet] .topbar .today-button {
@@ -6351,6 +6423,6 @@ body.event-dragging * {
 .focused .desktop-menu,
 .focused .demo-banner,
 .focused .header-tools .avatar,
-.focused .header-tools .sync-indicator {
+.focused .header-tools .sync-indicator:not(.sync-active, .sync-attention) {
   display: none;
 }

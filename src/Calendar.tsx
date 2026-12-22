@@ -199,7 +199,7 @@ export function CalendarCanvas(props: Props) {
       1,
       Math.floor(
         ((monthHeight - 36) / weeks - (mobile ? 31 : 40)) /
-          (mobile ? 16 : touch ? 25 : 22),
+          (mobile ? 16 : touch ? 23 : 22),
       ),
     );
     return (
@@ -413,8 +413,12 @@ const MonthWeek = memo(function MonthWeek({
             onPointerDown={(ev) => actions.draw(ev, "days")}
             className={`month-cell ${day.date.getFullYear() * 12 + day.date.getMonth() !== month ? "outside" : ""}`}
             onClick={(ev) => {
-              if (!(ev.target as HTMLElement).closest("button"))
-                actions.onDate(day.date, "day");
+              if ((ev.target as HTMLElement).closest("button")) return;
+              // The pen creates, as it does in the time grid.
+              const pen =
+                (ev.nativeEvent as PointerEvent).pointerType === "pen";
+              if (pen && !readOnly) actions.onCreate(new Date(day.date));
+              else actions.onDate(day.date, "day");
             }}
           >
             <button

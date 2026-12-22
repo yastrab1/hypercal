@@ -4,7 +4,10 @@ export interface QuickDate {
   to: number;
   phrase: string;
   date: string;
+  /** Last day, when the title names a range. */
+  endDate?: string;
 }
+export function parseQuickDateRange(text: string, now?: Date): QuickDate | null;
 export function parseQuickDate(text: string, now?: Date): QuickDate | null;
 export interface QuickTime {
   from: number;

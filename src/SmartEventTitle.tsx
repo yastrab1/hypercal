@@ -37,6 +37,7 @@ export function SmartEventTitle({
   calendarId,
   onCalendar,
   chips,
+  savedTitle,
   onLiteral,
   smart,
   defaultDate,
@@ -53,6 +54,8 @@ export function SmartEventTitle({
   onCalendar: (id: string) => void;
   /** What the title set; pressing a chip keeps its words as plain text. */
   chips: QuickChip[];
+  /** The title left once those phrases are taken out. */
+  savedTitle: string;
   onLiteral: (kind: QuickKind) => void;
   smart: boolean;
 }) {
@@ -209,7 +212,18 @@ export function SmartEventTitle({
               </button>
             )}
           </div>
-          <p className="quick-entry-help" id={`${listId}-help`}>
+          {chips.length > 0 && (
+            <p className="quick-entry-result">
+              {savedTitle ? (
+                <>
+                  Saves as <strong>{savedTitle}</strong>
+                </>
+              ) : (
+                "Now add a name for the event."
+              )}
+            </p>
+          )}
+          <p hidden={chips.length > 0} className="quick-entry-help" id={`${listId}-help`}>
             Try “tmrw 10:00-11:00”, “full day”, “every mon and wed until 20
             dec”, “for 2 hours”, “remind 10 min before”, #tag or @calendar.{" "}
             <span className="quick-keyboard-hint">

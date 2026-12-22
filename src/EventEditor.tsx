@@ -173,7 +173,9 @@ export function EventEditor({
     quickDate?.date || startInput,
     quickRepeat?.days,
   );
-  const datedEnd = quickDuration?.days
+  const datedEnd = quickDate?.endDate
+    ? quickDate.endDate
+    : quickDuration?.days
     ? format(
         addDays(
           new Date(effectiveStart + "T12:00:00"),
@@ -215,7 +217,10 @@ export function EventEditor({
   const timed = (!!quickTime && !quickTime.allDay) || !!quickDuration?.minutes;
   const effectiveAllDay = timed
     ? false
-    : !!quickTime?.allDay || !!quickDuration?.days || allDay;
+    : !!quickTime?.allDay ||
+      !!quickDuration?.days ||
+      !!quickDate?.endDate ||
+      allDay;
   const effectiveStartTime = quickTime?.start || startTime;
   const quickEndMinutes = !timed
     ? null
@@ -233,7 +238,7 @@ export function EventEditor({
       ? datedEnd
       : format(
           addDays(
-            new Date(effectiveStart + "T12:00:00"),
+            new Date((quickDate?.endDate || effectiveStart) + "T12:00:00"),
             Math.floor(
               quickEndMinutes / 1440,
             ),
@@ -281,7 +286,7 @@ export function EventEditor({
     format(new Date(day + "T12:00:00"), "EEE, d MMM");
   // One chip per thing the title set; tapping it keeps the words as text.
   const chips: QuickChip[] = [];
-  if (quickDate) chips.push({ kind: "date", label: format(new Date(effectiveStart + "T12:00:00"), "EEE, d MMM yyyy"), phrase: quickDate.phrase });
+  if (quickDate) chips.push({ kind: "date", label: quickDate.endDate ? `${dayText(effectiveStart)} – ${dayText(effectiveEnd)}` : format(new Date(effectiveStart + "T12:00:00"), "EEE, d MMM yyyy"), phrase: quickDate.phrase });
   if (quickTime)
     chips.push({
       kind: "time",
@@ -499,6 +504,7 @@ export function EventEditor({
           calendarId={calendarId}
           onCalendar={setCalendarId}
           chips={chips}
+          savedTitle={entry ? quickEntryTitle(title, entry) : ""}
           onLiteral={(kind) => setLiteral((l) => ({ ...l, [kind]: true }))}
           smart={!event}
           defaultDate={effectiveStart}

@@ -139,6 +139,16 @@ function stored<T>(key: string, fallback: T): T {
 }
 const shortcutGroups = [
   {
+    title: "Pen and touch",
+    items: [
+      ["Pen drag", "Draw an event, or move one"],
+      ["Pen on lower edge", "Change when an event ends"],
+      ["Pen tap", "Create at the time under the tip"],
+      ["Hold, then drag", "The same with a finger"],
+      ["Swipe", "Scroll the calendar"],
+    ],
+  },
+  {
     title: "Move around",
     items: [
       ["T", "Go to today"],
@@ -215,6 +225,17 @@ export default function App() {
   const tablet = desktop && coarse;
   document.documentElement.toggleAttribute("data-tablet", tablet);
   usePen();
+  useEffect(() => {
+    if (stored("hypercal.penHint", false)) return;
+    const first = (e: PointerEvent) => {
+      if (e.pointerType !== "pen") return;
+      window.removeEventListener("pointermove", first);
+      localStorage.setItem("hypercal.penHint", "true");
+      flash("Pen: draw to create, drag to move. Finger: swipe to scroll, hold to drag.");
+    };
+    window.addEventListener("pointermove", first);
+    return () => window.removeEventListener("pointermove", first);
+  }, []);
   const canEditViews = true;
   const [theme, setTheme] = useState<Theme>(() =>
     stored("hypercal.theme", window.innerWidth < 680 ? "system" : "dark"),
@@ -417,6 +438,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
+  const [undo, setUndo] = useState<(() => void) | null>(null);
+  const noticeTimer = useRef(0);
   const [error, setError] = useState("");
 
   const [search, setSearch] = useState("");
@@ -824,9 +847,17 @@ export default function App() {
       listener.then((handle) => handle.remove());
     };
   }, []);
-  const flash = (text: string) => {
+  const flash = (text: string, undoAction?: () => void) => {
     setNotice(text);
-    setTimeout(() => setNotice(""), 4500);
+    setUndo(() => undoAction || null);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(
+      () => {
+        setNotice("");
+        setUndo(null);
+      },
+      undoAction ? 8000 : 4500,
+    );
   };
   const [pluginBusy, setPluginBusy] = useState(false);
   const pluginPoll = useRef<AbortController | null>(null);
@@ -1409,7 +1440,12 @@ export default function App() {
     flash(moving ? movedNotice : "Saved to Google Calendar.");
   }
   // Drag-and-drop reschedule: optimistic, reverted if Google rejects it.
-  async function moveEvent(event: CalendarEvent, start: string, end: string) {
+  async function moveEvent(
+    event: CalendarEvent,
+    start: string,
+    end: string,
+    undoing = false,
+  ): Promise<boolean> {
     if (event.readOnly || (live && !canWrite)) return false;
     const scope = await requestScope(event, "edit");
     if (!scope) return false;
@@ -1417,18 +1453,37 @@ export default function App() {
       e.id === event.id && e.calendarId === event.calendarId;
     setPreview(null);
     // The calendar passes a laid-out copy; keep the stored event for reverts.
-    const original = events.find(same) || event;
+    const original = undoing ? event : events.find(same) || event;
     setEvents((es) => es.map((e) => (same(e) ? { ...e, start, end } : e)));
+    // A slip of the pen is one tap to take back. Series edits touch many
+    // occurrences, so only single events offer it.
+    const back = (etag?: string) =>
+      undoing || (event.recurring && scope !== "instance")
+        ? undefined
+        : () => {
+            void moveEvent(
+              { ...original, start, end, etag, recurring: false },
+              original.start,
+              original.end,
+              true,
+            );
+          };
     if (!live) {
-      flash("Moved in demo. Connect Google to save to your calendar.");
+      flash("Moved in demo.", back(original.etag));
       return true;
     }
     try {
-      await api(`/events/${encodeURIComponent(event.id)}`, {
-        method: "PATCH",
-        body: JSON.stringify({ ...original, start, end, scope }),
-      });
-      flash("Moved in Google Calendar.");
+      const saved = await api<{ etag?: string }>(
+        `/events/${encodeURIComponent(event.id)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ ...original, start, end, scope }),
+        },
+      );
+      flash(
+        undoing ? "Moved back." : "Moved in Google Calendar.",
+        saved.etag ? back(saved.etag) : undefined,
+      );
       return true;
     } catch (error) {
       setEvents((es) => es.map((e) => (same(e) ? original : e)));
@@ -2443,6 +2498,17 @@ export default function App() {
         <div className="toast" role="status">
           <CheckCircle2 size={17} />
           {notice}
+          {undo && (
+            <button
+              onClick={() => {
+                setNotice("");
+                setUndo(null);
+                undo();
+              }}
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
       {deleteTarget && <DeleteEventDialog event={deleteTarget} onCancel={() => setDeleteTarget(null)} onDelete={async scope => {await deleteEvent(deleteTarget,scope);setDeleteTarget(null);}}/>}
@@ -2859,7 +2925,7 @@ export default function App() {
               {g.items.map(([key, label]) => (
                 <div key={key}>
                   <span>{label}</span>
-                  <kbd>{key}</kbd>
+                  <kbd className="shortcut-key">{key}</kbd>
                 </div>
               ))}
             </section>
@@ -3412,10 +3478,21 @@ function CommandPalette({
     ...(query
       ? events
           .filter((e) => e.title.toLowerCase().includes(query.toLowerCase()))
+          // What is on next comes first, then the most recent past.
+          .sort((a, b) => {
+            const now = Date.now(),
+              x = +eventDate(a.end) - now,
+              y = +eventDate(b.end) - now;
+            return x >= 0 === y >= 0 ? Math.abs(x) - Math.abs(y) : y - x;
+          })
           .slice(0, 12)
           .map((e) => ({
             name: e.title,
-            key: format(eventDate(e.start), "MMM d"),
+            key: "",
+            when: format(
+              eventDate(e.start),
+              e.allDay ? "EEE, MMM d" : "EEE, MMM d · HH:mm",
+            ),
             action: () => onEvent(e),
           }))
       : []),
@@ -3477,7 +3554,11 @@ function CommandPalette({
             onMouseMove={() => setIndex(i)}
           >
             <span>{c.name}</span>
-            <kbd>{c.key}</kbd>
+            {"when" in c ? (
+              <small className="palette-when">{c.when as string}</small>
+            ) : (
+              <kbd>{c.key}</kbd>
+            )}
           </button>
         ))}
         {!items.length && (
@@ -3520,7 +3601,7 @@ function SyncIndicator({
         : "Calendars up to date · tap to refresh";
   return (
     <button
-      className={`sync-indicator ${busy ? "sync-active" : ""}`}
+      className={`sync-indicator ${busy ? "sync-active" : !online || cached ? "sync-attention" : ""}`}
       onClick={onRefresh}
       aria-label={label}
       title={label}

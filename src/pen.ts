@@ -30,6 +30,16 @@ function track(e: PointerEvent) {
 /** Tracks the pen and ignores taps from a palm resting beside it. */
 export function usePen() {
   useEffect(() => {
+    // On-screen keyboards shrink only the visual viewport in some browsers;
+    // dialogs size themselves to what is really visible.
+    const view = window.visualViewport;
+    const measure = () =>
+      document.documentElement.style.setProperty(
+        "--visible-height",
+        `${view!.height}px`,
+      );
+    view?.addEventListener("resize", measure);
+    if (view) measure();
     const palms = new Map<number, number>();
     const down = (e: PointerEvent) => {
       track(e);
@@ -50,6 +60,7 @@ export function usePen() {
     window.addEventListener("click", click, true);
     for (const name of names) window.addEventListener(name, track, true);
     return () => {
+      view?.removeEventListener("resize", measure);
       window.removeEventListener("pointerdown", down, true);
       window.removeEventListener("click", click, true);
       for (const name of names) window.removeEventListener(name, track, true);

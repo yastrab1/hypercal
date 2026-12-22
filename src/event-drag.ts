@@ -246,7 +246,7 @@ export function startEventDrag(
         if (distance > 10) stop();
         return;
       }
-      if (distance < (type === "pen" ? 6 : THRESHOLD)) return;
+      if (distance < (type === "pen" ? 10 : THRESHOLD)) return;
       begin();
     }
     e.preventDefault();
@@ -454,6 +454,8 @@ export function startDraw(
       }
       if (Math.hypot(dx, dy) < 6) return;
       if (mode === "time" ? dx > dy : dy > dx) return stop();
+      // Within one day a small slide is just an unsteady tap.
+      if (mode === "days" && dayAt(x, y, null)?.el === column) return;
       begin();
     }
     moved ||= Math.hypot(dx, dy) > 8;
