@@ -892,9 +892,15 @@ const eventSchema = z
     recurrenceInterval: z
       .object({
         every: z.number().int().min(1).max(999),
-        unit: z.enum(["day", "month", "year"]),
+        unit: z.enum(["day", "week", "month", "year"]),
       })
       .optional(),
+    recurrenceDays: z
+      .array(z.enum(["MO", "TU", "WE", "TH", "FR", "SA", "SU"]))
+      .max(7)
+      .optional(),
+    recurrenceUntil: z.iso.date().optional(),
+    recurrenceCount: z.number().int().min(1).max(999).optional(),
     timeZone: z
       .string()
       .max(80)
@@ -920,8 +926,16 @@ const eventSchema = z
     { message: "Choose valid start and end dates." },
   )
   .refine((e) => e.recurrence !== "custom" || !!e.recurrenceInterval, {
-    message: "Choose a repeat interval of 1 or more days, months or years.",
+    message: "Choose a repeat interval of 1 or more days, weeks, months or years.",
   })
+  .refine(
+    // A timed start is UTC and can already read as the next local day.
+    (e) =>
+      !e.recurrenceUntil ||
+      Date.parse(e.recurrenceUntil) + 86400000 >=
+        Date.parse(e.start.slice(0, 10)),
+    { message: "The repeat must end after the event starts." },
+  )
   .refine((e) => new Date(e.end) > new Date(e.start), {
     message: "End must be after start.",
   });

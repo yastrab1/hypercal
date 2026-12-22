@@ -24,7 +24,7 @@ function wall(value, zone) {
   );
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
 }
-function fromWall(value, zone) {
+export function fromWall(value, zone) {
   const target = Date.parse(value + "Z");
   let guess = target;
   for (let i = 0; i < 5; i++) {
@@ -36,6 +36,22 @@ function fromWall(value, zone) {
     guess += delta;
   }
   return new Date(guess).toISOString();
+}
+// Google merges PATCH bodies field by field. Switching between timed and
+// all-day must null the other representation, or the stored dateTime survives
+// next to the new date and Google rejects the event ("Invalid start time").
+export function exclusiveTimes(body) {
+  const only = (time) =>
+    time?.date
+      ? { ...time, dateTime: null, timeZone: null }
+      : time?.dateTime
+        ? { ...time, date: null }
+        : time;
+  return {
+    ...body,
+    ...(body.start ? { start: only(body.start) } : {}),
+    ...(body.end ? { end: only(body.end) } : {}),
+  };
 }
 export function shiftSeriesTime(base, source, desired, zone) {
   const delta =
@@ -156,7 +172,7 @@ export async function changeRecurring({
     request(id, `${path}/${encodeURIComponent(target.id)}`, {
       method: "PATCH",
       etag: target.etag,
-      body: data,
+      body: exclusiveTimes(data),
     });
   const del = (target) =>
     request(id, `${path}/${encodeURIComponent(target.id)}`, {

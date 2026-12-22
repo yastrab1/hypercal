@@ -250,6 +250,7 @@ test("CLI signs in, manages Google events and HyperCal settings over prefixed HT
   assert.deepEqual(event.start, {
     dateTime: "2027-01-02T10:00:00Z",
     timeZone: "UTC",
+    date: null, // the all-day value is cleared, not left beside the new time
   });
   conflict = true;
   await assert.rejects(

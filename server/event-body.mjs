@@ -1,7 +1,7 @@
 import { googleColorFields, readEventColor } from "../src/event-colors.mjs";
 import { googleTagFields, readEventTags } from "./tags.mjs";
-import { shiftSeriesTime } from "./recurrence.mjs";
-const FREQ = { day: "DAILY", month: "MONTHLY", year: "YEARLY" };
+import { fromWall, shiftSeriesTime } from "./recurrence.mjs";
+const FREQ = { day: "DAILY", week: "WEEKLY", month: "MONTHLY", year: "YEARLY" };
 // Builds an RFC 5545 RRULE. Google evaluates it in the event's own time zone
 // (timed events) or as floating dates (all-day), so intervals count calendar
 // days/months/years, not 24-hour spans, across DST changes. Monthly/yearly
@@ -15,13 +15,31 @@ export function recurrenceRule(e) {
     if (!Number.isInteger(every) || every < 1 || !FREQ[unit])
       throw Object.assign(
         new Error(
-          "Choose a repeat interval of 1 or more days, months or years.",
+          "Choose a repeat interval of 1 or more days, weeks, months or years.",
         ),
         { status: 400, expose: true },
       );
-    return `RRULE:FREQ=${FREQ[unit]}${every > 1 ? `;INTERVAL=${every}` : ""}`;
+    return `RRULE:FREQ=${FREQ[unit]}${every > 1 ? `;INTERVAL=${every}` : ""}${ruleLimits(e)}`;
   }
-  return `RRULE:FREQ=${kind.toUpperCase()}`;
+  return `RRULE:FREQ=${kind.toUpperCase()}${ruleLimits(e)}`;
+}
+// Optional weekdays and an end. UNTIL is inclusive and must match the type of
+// the start: a date for all-day events, a UTC instant for timed ones.
+function ruleLimits(e) {
+  const days = e.recurrenceDays?.length
+    ? `;BYDAY=${e.recurrenceDays.join(",")}`
+    : "";
+  if (e.recurrenceCount) return `${days};COUNT=${e.recurrenceCount}`;
+  if (!e.recurrenceUntil) return days;
+  const until = e.allDay
+    ? e.recurrenceUntil.replaceAll("-", "")
+    : fromWall(
+        e.recurrenceUntil + "T23:59:59",
+        e.timeZone || process.env.CALENDAR_TIMEZONE || "Europe/Prague",
+      )
+        .replace(/\.\d{3}Z$/, "Z")
+        .replace(/[-:]/g, "");
+  return `${days};UNTIL=${until}`;
 }
 export function eventBody(e) {
   const rule = recurrenceRule(e);

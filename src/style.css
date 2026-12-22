@@ -1530,7 +1530,7 @@ h1 {
     display: none;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .app-shell {
     min-height: 0;
   }
@@ -2323,7 +2323,7 @@ kbd {
     font-size: 10px;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .sidebar {
     width: 270px;
     padding: 22px 16px;
@@ -2792,7 +2792,7 @@ kbd {
 .event-editor fieldset:disabled {
   opacity: 0.75;
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .app-shell {
     height: 100dvh;
   }
@@ -3552,7 +3552,7 @@ kbd {
     gap: 4px;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .calendar-surface {
     touch-action: pan-y;
   }
@@ -3757,7 +3757,7 @@ body:has(.app-shell.native) .event-panel {
   color: var(--muted);
   font-size: 11px;
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .app-shell {
     min-height: 0;
   }
@@ -3833,7 +3833,7 @@ body:has(.app-shell.native) .event-panel {
     bottom: 18px;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .time-week .time-event strong,
   .time-week .time-event span {
     white-space: nowrap;
@@ -3910,7 +3910,7 @@ body:has(.app-shell.native) .event-panel {
 .desktop-menu {
   display: none;
 }
-@media (min-width: 761px) {
+@media (min-width: 680px) {
   .desktop-menu {
     display: inline-flex;
     margin-right: 8px;
@@ -4090,7 +4090,7 @@ body:has(.app-shell.native) .event-panel {
 .generated-share-link .field input {
   font-size: 11px;
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .shared-toolbar {
     padding: 10px 8px;
     gap: 3px;
@@ -4295,7 +4295,7 @@ body:has(.app-shell.native) .event-panel {
 .year-grid .mini-grid {
   align-items: center;
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .tag-row {
     min-height: 42px;
   }
@@ -4323,7 +4323,7 @@ body:has(.app-shell.native) .event-panel {
   font-size: 12px;
   padding: 5px 9px;
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .topbar:has(.header-tag-countdowns),
   .native .topbar:has(.header-tag-countdowns) {
     flex-wrap: wrap;
@@ -4365,7 +4365,7 @@ button.tag-track {
   border-radius: 16px;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 25%, transparent);
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .header-tag-countdowns .tag-countdown {
     font-size: 13px;
     line-height: 18px;
@@ -4374,7 +4374,7 @@ button.tag-track {
   }
 }
 /* One tracked tag fits in the existing phone toolbar without adding a row. */
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .topbar:has(.header-tag-countdowns),
   .native .topbar:has(.header-tag-countdowns) {
     flex-wrap: nowrap;
@@ -4457,7 +4457,7 @@ button.tag-track {
 .tag-delete-confirm .danger-button {
   margin-right: 6px;
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .tag-row > .tag-edit,
   .tag-row > .tag-delete {
     width: 32px;
@@ -4541,7 +4541,7 @@ button.tag-track {
 .active-event-filter svg {
   flex: none;
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   :root {
     --mobile-top-inset: max(6px, env(safe-area-inset-top, 0px));
   }
@@ -4707,7 +4707,7 @@ button.tag-track {
   padding: 7px 0;
   font-size: 12px;
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .quick-event-panel {
     inset: auto 0 0;
     margin: 0;
@@ -4853,7 +4853,7 @@ button.tag-track {
   padding-inline: 3px;
   white-space: nowrap;
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .quick-event-panel .desktop-save kbd {
     display: none;
   }
@@ -4864,7 +4864,7 @@ button.tag-track {
   align-items: flex-end;
   z-index: 8;
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .quick-keyboard-hint {
     display: none;
   }
@@ -5084,7 +5084,7 @@ button.tag-track {
 .plugin-secret {
   margin-top: 16px;
 }
-@media (max-width: 760px), (hover: none) {
+@media (max-width: 679px), (hover: none) {
   .view-edit {
     display: flex;
     width: 44px;
@@ -5177,7 +5177,7 @@ button.tag-track {
   display: block;
   margin-top: 16px;
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .settings-panel select,
   .view-panel .editor-form input,
   .view-panel .editor-form select,
@@ -5206,7 +5206,7 @@ button.tag-track {
 .header-tag-countdowns .tag-countdown {
   flex: none;
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   :root {
     --mobile-top-inset: max(
       32px,
@@ -5318,7 +5318,7 @@ button.tag-track {
 .tag-settings-delete button {
   margin-right: 8px;
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .tag-rule-form .calendar-toggle {
     min-height: 44px;
   }
@@ -5524,7 +5524,7 @@ label.quick-calendar-chip {
     transform: translateY(0);
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .picker-trigger,
   .picker-options button {
     min-height: 44px;
@@ -5759,7 +5759,7 @@ label.quick-calendar-chip {
 .event-editor .event-repeat-custom {
   width: 100%;
 }
-@media (max-width: 760px) {
+@media (max-width: 679px) {
   .event-panel .event-editor-topbar {
     background: var(--paper);
   }
@@ -5822,7 +5822,7 @@ label.quick-calendar-chip {
 .month-events .more-events { justify-self: start; }
 .month-events .event-chip { max-height: var(--ribbon-height); }
 
-/* Drag-and-drop rescheduling (mouse only) */
+/* Drag-and-drop rescheduling */
 .time-event[data-no-period-swipe],
 .event-chip[data-no-period-swipe],
 .calendar-ribbon[data-no-period-swipe] {
@@ -5900,4 +5900,529 @@ body.event-dragging * {
 }
 .month-cell.drop-target {
   background: color-mix(in oklch, var(--accent, #039be5) 10%, transparent);
+}
+.quick-entry-result {
+  margin: 0 0 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.quick-entry-result strong {
+  color: var(--text);
+}
+.palette-when {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.toast button {
+  margin: -8px -10px -8px 4px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-weight: 650;
+  text-decoration: underline;
+  color: inherit;
+}
+.toast button:hover {
+  background: color-mix(in srgb, var(--paper) 15%, transparent);
+}
+.repeat-summary {
+  margin: 0 0 8px 25px;
+  font-size: 12px;
+}
+
+/* ---------- Pen and touch editing ---------- */
+.draw-event {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  z-index: 15;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 24%, var(--paper));
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  pointer-events: none;
+}
+.month-cell.draw-range {
+  background: color-mix(in srgb, var(--accent) 22%, var(--paper));
+}
+.pen-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 14;
+  height: 0;
+  border-top: 2px solid var(--accent);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  padding-left: 6px;
+  pointer-events: none;
+}
+/* A pen stroke across the scroll direction belongs to the app; one along it
+   still scrolls. Set while a pen hovers, before it touches. */
+[data-pen] .day-column .hour-slot {
+  touch-action: pan-x;
+}
+[data-pen] .month-cell {
+  touch-action: pan-y;
+}
+[data-pen] .calendar-surface :is(.time-event, .event-chip, .calendar-ribbon)[data-no-period-swipe] {
+  touch-action: none;
+}
+
+/* ---------- Tablet: touch-first, sidebar docked beside the calendar ---------- */
+[data-tablet] .icon-button {
+  width: 44px;
+  height: 44px;
+}
+[data-tablet] .calendar-surface,
+[data-tablet] .calendar-surface * {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+[data-tablet] .calendar-surface:not(:has(.continuous-week)),
+[data-tablet] .time-calendar:not(.continuous-week *),
+[data-tablet] .month-view,
+[data-tablet] .calendar-surface:where(:not(:has(.continuous-week))) :where(.time-scroll, button) {
+  touch-action: pan-y;
+}
+[data-tablet] kbd:not(.shortcut-key),
+[data-tablet] .palette-footer,
+[data-tablet] .event-resize-start,
+[data-tablet] .theme-toggle {
+  display: none;
+}
+[data-tablet] .topbar {
+  min-height: 60px;
+  padding: 8px;
+  gap: 4px;
+}
+[data-tablet] .topbar h1 {
+  margin: 0 8px;
+  font-size: 21px;
+}
+[data-tablet] .desktop-menu {
+  margin-right: 0;
+}
+[data-tablet] .date-tools {
+  gap: 4px;
+}
+[data-tablet] .nav-arrows {
+  display: flex;
+  gap: 0;
+}
+[data-tablet] .nav-arrows .icon-button {
+  width: 44px;
+}
+[data-tablet] .today-button {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+[data-tablet] .header-tools {
+  gap: 2px;
+}
+[data-tablet] .header-tools .icon-button,
+[data-tablet] .header-tools .sync-indicator {
+  width: 44px;
+  height: 44px;
+}
+[data-tablet] .header-tools .sync-indicator svg {
+  width: 18px;
+  height: 18px;
+}
+[data-tablet] .header-tools .avatar {
+  width: 36px;
+  height: 36px;
+  margin: 0 4px;
+  position: relative;
+}
+[data-tablet] .header-tools .avatar::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+.layout-switch {
+  display: flex;
+  padding: 3px;
+  border-radius: 22px;
+  background: var(--raised);
+  flex-shrink: 0;
+}
+.layout-switch button {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 19px;
+  font-size: 14px;
+  position: relative;
+}
+.layout-switch button::after {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
+}
+.layout-switch button[aria-pressed="true"] {
+  background: var(--soft);
+  font-weight: 600;
+}
+[data-tablet] .topbar-create {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 22px;
+  margin-right: 4px;
+}
+[data-tablet] .workspace {
+  padding-right: 8px;
+}
+[data-tablet] .calendar-surface {
+  margin: 0 0 8px 8px;
+  border-top: 1px solid var(--line);
+  border-radius: 16px;
+}
+[data-tablet] .desktop-collapsed .calendar-surface {
+  margin-left: 8px;
+}
+[data-tablet] .demo-banner {
+  margin-left: 8px;
+  padding: 0 8px 8px;
+  font-size: 12px;
+}
+
+/* Sidebar */
+[data-tablet] .sidebar {
+  width: 256px;
+  padding: 8px 8px 12px;
+  overscroll-behavior: contain;
+}
+[data-tablet] .sidebar .brand,
+[data-tablet] .sidebar .drawer-close {
+  display: none;
+}
+[data-tablet] .create-button {
+  min-height: 48px;
+  margin: 0 4px 12px;
+  padding: 0 16px;
+  flex-shrink: 0;
+}
+[data-tablet] .mini-picker {
+  padding: 0 4px 12px;
+}
+[data-tablet] .mini-picker header {
+  margin-bottom: 0;
+  padding-left: 8px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+[data-tablet] .sidebar .mini-grid {
+  gap: 0;
+}
+[data-tablet] .sidebar .mini-grid button {
+  font-size: 13px;
+  aspect-ratio: auto;
+  height: 32px;
+  width: 32px;
+  margin: auto;
+}
+[data-tablet] .mini-weekday {
+  font-size: 11px;
+}
+[data-tablet] .views-nav {
+  margin-bottom: 12px;
+}
+[data-tablet] .calendar-list {
+  padding-bottom: 12px;
+}
+[data-tablet] .sidebar .section-label {
+  margin: 0 0 0 14px;
+  font-size: 12px;
+}
+[data-tablet] .section-toggle {
+  min-height: 44px;
+  font-size: 12px;
+}
+[data-tablet] .view-link {
+  min-height: 44px;
+  font-size: 14px;
+}
+[data-tablet] .view-item .view-link {
+  padding-right: 14px;
+}
+[data-tablet] .view-item.active .view-link {
+  padding-right: 48px;
+}
+[data-tablet] .view-item:not(.active) .view-edit {
+  display: none;
+}
+[data-tablet] .calendar-toggle {
+  min-height: 44px;
+  font-size: 14px;
+}
+[data-tablet] .calendar-toggle input {
+  width: 20px;
+  height: 20px;
+}
+[data-tablet] .calendar-toggle input.calendar-color {
+  width: 24px;
+  height: 24px;
+}
+
+/* Calendar text sized for reading at arm's length */
+[data-tablet] .day-heading,
+[data-tablet] .continuous-week .day-heading {
+  height: 64px;
+}
+[data-tablet] .continuous-week .all-day-connected {
+  top: 64px;
+}
+[data-tablet] .day-label span {
+  font-size: 12px;
+}
+[data-tablet] .day-label strong {
+  font-size: 22px;
+  line-height: 34px;
+  width: 34px;
+}
+[data-tablet] .timezone-label,
+[data-tablet] .hour-labels span,
+[data-tablet] .all-day-connected > span {
+  font-size: 11px;
+}
+[data-tablet] .time-event {
+  padding: 5px 7px;
+  gap: 2px;
+}
+[data-tablet] .time-event strong {
+  font-size: 13px;
+  line-height: 1.25;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+/* A clipped end time misleads; narrow events show only the start. */
+[data-tablet] .time-event {
+  container-type: inline-size;
+}
+@container (max-width: 88px) {
+  [data-tablet] .event-end {
+    display: none;
+  }
+}
+[data-tablet] .time-event > * {
+  flex-shrink: 0;
+}
+[data-tablet] .time-event > span:not(.event-resize) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+[data-tablet] .quick-keyboard-hint {
+  display: none;
+}
+[data-tablet] .time-event span:not(.event-resize) {
+  font-size: 12px;
+}
+[data-tablet] .time-event .event-location {
+  font-size: 12px;
+}
+[data-tablet] .connected-month {
+  --ribbon-step: 23px;
+  --ribbon-height: 21px;
+}
+[data-tablet] .event-chip,
+[data-tablet] .calendar-ribbon {
+  font-size: 12.5px;
+}
+[data-tablet] .event-chip time {
+  font-size: 11.5px;
+}
+[data-tablet] .month-weekdays,
+[data-tablet] .more-events {
+  font-size: 12px;
+}
+[data-tablet] .date-number {
+  font-size: 13px;
+  position: relative;
+}
+[data-tablet] .date-number::after {
+  content: "";
+  position: absolute;
+  inset: -5px -10px;
+}
+[data-tablet] .cell-create {
+  display: none;
+}
+[data-tablet] .mini-month .mini-grid button {
+  font-size: 13px;
+}
+/* No hover on touch: show where an event can be stretched. */
+[data-tablet] .roomy .event-resize {
+  height: 14px;
+}
+[data-tablet] .roomy .event-resize-end::after {
+  opacity: 0.55;
+  top: auto;
+  bottom: 4px;
+}
+
+/* Popovers and editor */
+[data-tablet] .calendar-popover button:not(.icon-button),
+[data-tablet] .popover-action-buttons button {
+  min-height: 44px;
+  font-size: 14px;
+}
+[data-tablet] .quick-event-panel {
+  /* Anchored high so the on-screen keyboard never covers the title or Save. */
+  margin: 16px auto auto;
+  max-height: calc(var(--visible-height, 100dvh) - 32px);
+  width: min(640px, calc(100vw - 32px));
+}
+[data-tablet] .quick-event-panel .title-field input,
+[data-tablet] .event-editor .title-field input {
+  /* Room to write by hand with the pen. */
+  min-height: 64px;
+  font-size: 24px;
+}
+[data-tablet] .event-editor .quick-entry-chips .picker-trigger,
+[data-tablet] .event-editor .quick-date-chip,
+[data-tablet] .event-editor .picker-trigger,
+[data-tablet] .event-editor .picker-options button,
+[data-tablet] .primary-button,
+[data-tablet] .secondary-button,
+[data-tablet] .danger-button,
+[data-tablet] .quick-more-details {
+  min-height: 44px;
+  font-size: 14px;
+}
+[data-tablet] .panel input:not([type="checkbox"], [type="radio"], [type="color"]),
+[data-tablet] .panel select {
+  min-height: 44px;
+}
+[data-tablet] .panel textarea {
+  min-height: 88px;
+  font-size: 16px;
+}
+[data-tablet] .quick-entry-help {
+  font-size: 13px;
+}
+
+/* Save stays in reach however long the form or short the screen. */
+[data-tablet] .quick-event-panel .form-actions,
+[data-tablet] .event-panel .form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 9;
+  margin: 8px -20px -20px;
+  padding: 10px 20px;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+[data-tablet] .quick-event-panel .panel-inner > header {
+  margin-bottom: 0;
+}
+[data-tablet] .event-panel {
+  max-height: var(--visible-height, 100dvh);
+}
+[data-tablet] .palette-results button {
+  min-height: 44px;
+  font-size: 14px;
+}
+[data-tablet] .toast {
+  font-size: 14px;
+}
+[data-tablet] .toast button {
+  min-height: 44px;
+}
+[data-tablet] .more-events {
+  position: relative;
+  min-width: 70px;
+  text-align: left;
+}
+[data-tablet] .more-events::after {
+  content: "";
+  position: absolute;
+  inset: -4px -20px -20px -4px;
+}
+[data-tablet] .month-cell {
+  container-type: inline-size;
+}
+@container (max-width: 120px) {
+  [data-tablet] .event-chip time {
+    display: none;
+  }
+}
+
+/* Portrait: every pixel of width goes to the days. */
+@media (max-width: 900px) {
+  [data-tablet] .sidebar {
+    width: 232px;
+  }
+  [data-tablet] .topbar .today-button {
+    padding-inline: 12px;
+  }
+  [data-tablet] .layout-switch button {
+    padding-inline: 10px;
+  }
+  [data-tablet] .topbar h1 {
+    font-size: 18px;
+    margin-inline: 4px;
+  }
+}
+
+/* Countdown pills get their own line when the bar has no room for them. */
+@media (max-width: 1000px) {
+  [data-tablet] .topbar:has(.header-tag-countdowns) {
+    flex-wrap: wrap;
+  }
+  [data-tablet] .topbar .header-tag-countdowns {
+    order: 2;
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 779px) {
+  [data-tablet] .topbar .sync-indicator:not(.sync-active, .sync-attention) {
+    display: none;
+  }
+  [data-tablet] .topbar .today-button {
+    padding-inline: 12px;
+  }
+  [data-tablet] .layout-switch button {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+}
+[data-tablet] .mini-picker header .icon-button,
+[data-tablet] .section-label .icon-button {
+  width: 40px;
+  height: 40px;
+}
+[data-tablet] .sidebar-command {
+  min-height: 44px;
+}
+
+/* Full screen: the calendar edge to edge under one slim bar. */
+.focused .workspace,
+[data-tablet] .focused .workspace {
+  padding: 0;
+}
+.focused .topbar,
+[data-tablet] .focused .topbar {
+  min-height: 52px;
+  padding: 4px 8px;
+}
+.focused .calendar-surface,
+[data-tablet] .focused .calendar-surface {
+  margin: 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+.focused .desktop-menu,
+.focused .demo-banner,
+.focused .header-tools .avatar,
+.focused .header-tools .sync-indicator:not(.sync-active, .sync-attention) {
+  display: none;
 }

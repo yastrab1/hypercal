@@ -10,7 +10,13 @@ import {
   differenceInCalendarDays,
 } from "date-fns";
 import type { Calendar, CalendarEvent, Layout } from "./types";
-import { startEventDrag, type DragMode, type MoveEvent } from "./event-drag";
+import {
+  startDraw,
+  startEventDrag,
+  type DragMode,
+  type DrawEvent,
+  type MoveEvent,
+} from "./event-drag";
 import { weekSegments } from "./domain.mjs";
 import {
   calendarDay,
@@ -30,7 +36,9 @@ export function onDay(e: CalendarEvent, date: Date) {
 }
 interface Props {
   onEdit?: (event: CalendarEvent) => void;
-  /** Enables mouse dragging of writable events. */
+  /** Enables drawing new events with a pen, or a finger after a hold. */
+  onDraw?: DrawEvent;
+  /** Enables dragging of writable events. */
   onMove?: MoveEvent;
   monthWindow?: { start: Date; weeks: number };
   weekWindow?: { start: Date; days: number };
@@ -54,6 +62,7 @@ type Actions = Pick<
     ev: React.PointerEvent<HTMLElement>,
     mode: DragMode,
   ) => void;
+  draw: (ev: React.PointerEvent<HTMLElement>, mode: "time" | "days") => void;
 };
 // Spread onto an event element: lets it be dragged and keeps the period
 // swipe gesture from claiming the same pointer.
@@ -83,14 +92,16 @@ export function CalendarCanvas(props: Props) {
   } = props;
   const locked = readOnly || !props.onMove;
   const [mobile, setMobile] = useState(
-    () => matchMedia("(max-width: 760px)").matches,
+    () => matchMedia("(max-width: 679px)").matches,
   );
   useEffect(() => {
-    const media = matchMedia("(max-width: 760px)");
+    const media = matchMedia("(max-width: 679px)");
     const update = () => setMobile(media.matches);
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
+  // Matches --ribbon-step for [data-tablet] in style.css.
+  const touch = "tablet" in document.documentElement.dataset;
   const latest = useRef(props);
   latest.current = props;
   const actions = useMemo<Actions>(
@@ -107,6 +118,13 @@ export function CalendarCanvas(props: Props) {
       drag: (event, ev, mode) => {
         const { onMove, readOnly } = latest.current;
         if (onMove && !readOnly) startEventDrag(ev, event, mode, onMove);
+      },
+      draw: (ev, mode) => {
+        const { onDraw, readOnly } = latest.current;
+        const target = ev.target as HTMLElement;
+        if (!onDraw || readOnly) return;
+        if (mode === "time" ? target.closest(".hour-slot") : !target.closest("button"))
+          startDraw(ev, mode, onDraw);
       },
     }),
     [],
@@ -180,7 +198,8 @@ export function CalendarCanvas(props: Props) {
     const capacity = Math.max(
       1,
       Math.floor(
-        ((monthHeight - 36) / weeks - (mobile ? 31 : 40)) / (mobile ? 16 : 22),
+        ((monthHeight - 36) / weeks - (mobile ? 31 : 40)) /
+          (mobile ? 16 : touch ? 23 : 22),
       ),
     );
     return (
@@ -391,10 +410,15 @@ const MonthWeek = memo(function MonthWeek({
           <div
             key={i}
             data-drop-day={format(day.date, "yyyy-MM-dd")}
+            onPointerDown={(ev) => actions.draw(ev, "days")}
             className={`month-cell ${day.date.getFullYear() * 12 + day.date.getMonth() !== month ? "outside" : ""}`}
             onClick={(ev) => {
-              if (!(ev.target as HTMLElement).closest("button"))
-                actions.onDate(day.date, "day");
+              if ((ev.target as HTMLElement).closest("button")) return;
+              // The pen creates, as it does in the time grid.
+              const pen =
+                (ev.nativeEvent as PointerEvent).pointerType === "pen";
+              if (pen && !readOnly) actions.onCreate(new Date(day.date));
+              else actions.onDate(day.date, "day");
             }}
           >
             <button
@@ -577,6 +601,7 @@ const TimeColumn = memo(function TimeColumn({
   return (
     <div
       data-drop-day={dateKey}
+      onPointerDown={(ev) => actions.draw(ev, "time")}
       className={`day-column ${nowMinute !== null ? "is-today" : ""}`}>
       {Array.from({ length: 24 }, (_, h) => (
         <button
@@ -588,9 +613,15 @@ const TimeColumn = memo(function TimeColumn({
           data-hour={h}
           style={{ top: h * 64 }}
           aria-label={`Create event ${dateLabel} at ${h}:00`}
-          onClick={() => {
+          onClick={(ev) => {
             const n = new Date(day.date);
-            n.setHours(h, 0, 0, 0);
+            // A pen is precise enough to pick the quarter hour it points at.
+            const { pointerType, offsetY } = ev.nativeEvent as PointerEvent;
+            const minute =
+              pointerType === "pen"
+                ? Math.min(45, Math.max(0, Math.floor(offsetY / 16) * 15))
+                : 0;
+            n.setHours(h, minute, 0, 0);
             actions.onCreate(n);
           }}
           onKeyDown={(ev) => {
@@ -628,7 +659,7 @@ const TimeColumn = memo(function TimeColumn({
         <button
           {...dragProps(e, actions, locked, "move")}
           key={`${e.calendarId}:${e.id}`}
-          className="time-event"
+          className={`time-event ${e.bottom - e.top >= 90 ? "roomy" : ""}`}
           style={
             {
               top: (e.top / 60) * 64,
@@ -643,8 +674,11 @@ const TimeColumn = memo(function TimeColumn({
         >
           <strong>{e.title}</strong>
           <span>
-            {format(eventDate(e.start), "HH:mm")} –{" "}
-            {format(eventDate(e.end), "HH:mm")}
+            {format(eventDate(e.start), "HH:mm")}
+            <span className="event-end">
+              {" "}
+              – {format(eventDate(e.end), "HH:mm")}
+            </span>
           </span>
           {e.location && <span className="event-location">{e.location}</span>}
           {!locked &&

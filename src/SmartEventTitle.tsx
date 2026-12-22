@@ -1,35 +1,62 @@
 import { EditorPicker } from "./EditorPicker";
 import { useId, useRef, useState } from "react";
-import { CalendarDays, X } from "lucide-react";
+import {
+  Bell,
+  CalendarDays,
+  Clock,
+  Repeat2,
+  Tags,
+  Timer,
+  X,
+} from "lucide-react";
 import { format } from "date-fns";
 import {
   calendarMention,
   findCalendars,
-  type QuickDate,
+  type QuickKind,
 } from "./quick-entry.mjs";
 import type { Calendar } from "./types";
 
+export interface QuickChip {
+  kind: QuickKind;
+  label: string;
+  phrase: string;
+}
+const chipIcons = {
+  date: CalendarDays,
+  time: Clock,
+  duration: Timer,
+  repeat: Repeat2,
+  reminder: Bell,
+  tags: Tags,
+};
 export function SmartEventTitle({
   value,
   onChange,
   calendars,
   calendarId,
   onCalendar,
-  date,
-  onLiteralDate,
+  chips,
+  savedTitle,
+  onLiteral,
   smart,
   defaultDate,
+  defaultTime,
   onDetails,
 }: {
   defaultDate: string;
+  defaultTime: string;
   onDetails: () => void;
   value: string;
   onChange: (value: string) => void;
   calendars: Calendar[];
   calendarId: string;
   onCalendar: (id: string) => void;
-  date: QuickDate | null;
-  onLiteralDate: () => void;
+  /** What the title set; pressing a chip keeps its words as plain text. */
+  chips: QuickChip[];
+  /** The title left once those phrases are taken out. */
+  savedTitle: string;
+  onLiteral: (kind: QuickKind) => void;
   smart: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -64,7 +91,7 @@ export function SmartEventTitle({
           ref={input}
           autoFocus
           name="title"
-          placeholder={smart ? "Add title, date, @calendar" : "Add title"}
+          placeholder={smart ? "Lunch tomorrow 12:00-13:00" : "Add title"}
           required
           maxLength={1024}
           value={value}
@@ -156,20 +183,24 @@ export function SmartEventTitle({
                 }))}
               />
             )}
-            {date && (
-              <button
-                type="button"
-                className="quick-date-chip"
-                onClick={onLiteralDate}
-                aria-label={`Keep ${date.phrase} as title text`}
-                title="Keep these words in the title instead"
-              >
-                <CalendarDays size={14} />
-                {format(new Date(date.date + "T12:00:00"), "EEE, d MMM yyyy")}
-                <X size={13} />
-              </button>
-            )}
-            {!date && (
+            {chips.map(({ kind, label, phrase }) => {
+              const Icon = chipIcons[kind];
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  className="quick-date-chip"
+                  onClick={() => onLiteral(kind)}
+                  aria-label={`${label}. Keep ${phrase} as title text`}
+                  title="Keep these words in the title instead"
+                >
+                  <Icon size={14} />
+                  {label}
+                  <X size={13} />
+                </button>
+              );
+            })}
+            {!chips.some((c) => c.kind === "date" || (c.kind === "duration" && !chips.some((x) => x.kind === "time"))) && (
               <button
                 type="button"
                 className="quick-date-chip"
@@ -177,11 +208,24 @@ export function SmartEventTitle({
               >
                 <CalendarDays size={14} />
                 {format(new Date(defaultDate + "T12:00:00"), "EEE, d MMM")}
+                {defaultTime && !chips.some((c) => c.kind === "time") && ` · ${defaultTime}`}
               </button>
             )}
           </div>
-          <p className="quick-entry-help" id={`${listId}-help`}>
-            Try “tmrw”, “in 2 days”, “mon”, “11.2” or @calendar.{" "}
+          {chips.length > 0 && (
+            <p className="quick-entry-result">
+              {savedTitle ? (
+                <>
+                  Saves as <strong>{savedTitle}</strong>
+                </>
+              ) : (
+                "Now add a name for the event."
+              )}
+            </p>
+          )}
+          <p hidden={chips.length > 0} className="quick-entry-help" id={`${listId}-help`}>
+            Try “tmrw 10:00-11:00”, “full day”, “every mon and wed until 20
+            dec”, “for 2 hours”, “remind 10 min before”, #tag or @calendar.{" "}
             <span className="quick-keyboard-hint">
               ↑ ↓ to choose, Enter to select.
             </span>

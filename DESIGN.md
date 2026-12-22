@@ -21,3 +21,7 @@ View and plugin management are available through Calendar settings on web and An
 Per-view tracked tags support multiple countdown pills, arranged from right to left in a single scrollable rail. Phones use the top inset to the right of the centered camera cutout; the date/navigation row retains its width.
 
 Calendar settings has General and Tags tabs, with keyboard arrow navigation. The Tags tab uses inline tag rows and forms for By event / Automatic application, calendar checkboxes, include regex and exclude regex. Use the existing neutral settings surfaces, 44px touch targets and 16px phone inputs. Automatic matches are controlled by rules rather than per-event checkboxes.
+
+## Tablet and pen
+
+Touch-first screens at least 680px wide get `html[data-tablet]`. The pen acts and the finger moves around: a pen draws, drags and taps precisely without delay; a finger scrolls, and must hold before it grabs anything. Keep that rule for every new gesture, and give anything a gesture can change by accident an Undo. Targets are 44px, calendar text at least 12px. Week columns never get narrower than 88px; show fewer days instead. Full screen hides chrome but never an offline or saved-data state.

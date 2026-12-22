@@ -111,7 +111,7 @@ document.getElementById("run")!.addEventListener("click", async () => {
                 ),
               }
             : layout === "month"
-              ? monthRange(date, innerWidth <= 760)
+              ? monthRange(date, innerWidth < 680)
               : {
                   from: layout === "week" ? first : date,
                   to: addDays(

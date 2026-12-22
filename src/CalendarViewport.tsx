@@ -53,7 +53,7 @@ function ContinuousCalendar({
   const [size, setSize] = useState({
     width: 700,
     height: 600,
-    compact: matchMedia("(max-width: 760px)").matches,
+    compact: matchMedia("(max-width: 679px)").matches,
   });
   const root = useRef<HTMLDivElement>(null);
   const reported = useRef(props.date.getTime());
@@ -82,9 +82,15 @@ function ContinuousCalendar({
   // The gutter follows the viewport media query used by CalendarCanvas,
   // not the available calendar width after the desktop sidebar is deducted.
   const gutter = size.compact ? 36 : 60;
+  // Beside a docked sidebar a tablet has no room for seven readable columns;
+  // show fewer and let the week scroll on.
+  const shownDays =
+    "tablet" in document.documentElement.dataset
+      ? Math.max(3, Math.min(7, Math.floor((size.width - gutter) / 88)))
+      : 7;
   const unit = month
     ? Math.max(30, (size.height - 36) / 6)
-    : Math.max(1, (size.width - gutter) / 7);
+    : Math.max(1, (size.width - gutter) / shownDays);
   const dayAt = (index: number) =>
     addDays(origin, (index - center) * (month ? 7 : 1));
   useLayoutEffect(() => {
@@ -93,7 +99,7 @@ function ContinuousCalendar({
       setSize({
         width: entry.contentRect.width,
         height: entry.contentRect.height,
-        compact: matchMedia("(max-width: 760px)").matches,
+        compact: matchMedia("(max-width: 679px)").matches,
       }),
     );
     observer.observe(element);
@@ -195,24 +201,31 @@ function ContinuousCalendar({
     reportViewportDate(index);
   };
   settleRef.current = settled;
+  // A resize can change the column width between a scroll event and its frame.
+  // Always run the latest render's version: dividing the new offset by the old
+  // width would land months or years away.
+  const onFrame = useRef<() => void>(() => {});
+  onFrame.current = () => {
+    const index = position();
+    visibleIndex.current = index;
+    reportViewportDate(index);
+    // Move only the rendered window. Never reset scrollLeft/scrollTop here.
+    if (index < windowIndex + 3 || index > windowIndex + count - 10) {
+      const next = Math.max(0, Math.min(total - count, index - before));
+      startTransition(() =>
+        setWindowIndex((old) => (old === next ? old : next)),
+      );
+    }
+    if (lastApproach.current !== index) {
+      lastApproach.current = index;
+      approach(dayAt(index));
+    }
+  };
   const scroll = () => {
     if (!frame.current)
       frame.current = requestAnimationFrame(() => {
         frame.current = 0;
-        const index = position();
-        visibleIndex.current = index;
-        reportViewportDate(index);
-        // Move only the rendered window. Never reset scrollLeft/scrollTop here.
-        if (index < windowIndex + 3 || index > windowIndex + count - 10) {
-          const next = Math.max(0, Math.min(total - count, index - before));
-          startTransition(() =>
-            setWindowIndex((old) => (old === next ? old : next)),
-          );
-        }
-        if (lastApproach.current !== index) {
-          lastApproach.current = index;
-          approach(dayAt(index));
-        }
+        onFrame.current();
       });
   };
   return (
@@ -304,6 +317,11 @@ function StableCalendar(props: ComponentProps<typeof CalendarCanvas>) {
             ? (...args) => latest.current.onEdit?.(...args)
             : undefined
         }
+        onDraw={
+          props.onDraw
+            ? (...args) => latest.current.onDraw!(...args)
+            : undefined
+        }
         onMove={
           props.onMove
             ? (...args) => latest.current.onMove!(...args)
@@ -319,6 +337,7 @@ function StableCalendar(props: ComponentProps<typeof CalendarCanvas>) {
       props.readOnly,
       !!props.onEdit,
       !!props.onMove,
+      !!props.onDraw,
       props.monthWindow?.start.getTime(),
       props.monthWindow?.weeks,
       props.weekWindow?.start.getTime(),
